@@ -368,7 +368,42 @@ namespace RoadRage.UnityRemake
         private static void EnsureWorld()
         {
             if (FindAnyObjectByType<RoadRageBootstrap>() != null) return;
-            new GameObject("Road Rage Unity Bootstrap").AddComponent<RoadRageBootstrap>();
+            new GameObject("Road Rage Loader").AddComponent<LoadingScreen>();
+        }
+
+        /// Awake builds the whole world in one frame (~6 s on an RTX 5060 Ti), and it used to
+        /// run before the first frame was drawn: the window sat blank and frozen, read by
+        /// players as a hang. This presents one LOADING frame first, then builds.
+        /// shortcut: the build still blocks for its full length; spread it over frames
+        /// (chunk streaming already does after the start) if the wait itself becomes the complaint.
+        private sealed class LoadingScreen : MonoBehaviour
+        {
+            private GUIStyle style;
+
+            private System.Collections.IEnumerator Start()
+            {
+                yield return null;  // frame 1 renders and presents the LOADING screen
+                yield return null;
+                if (FindAnyObjectByType<RoadRageBootstrap>() == null)
+                    new GameObject("Road Rage Unity Bootstrap").AddComponent<RoadRageBootstrap>();
+                Destroy(gameObject);
+            }
+
+            private void OnGUI()
+            {
+                // blackTexture is transparent black; tint the opaque white one instead.
+                GUI.color = Color.black;
+                GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                style ??= new GUIStyle(GUI.skin.label)
+                {
+                    alignment = TextAnchor.MiddleCenter,
+                    fontSize = Mathf.RoundToInt(Screen.height / 18f),
+                    fontStyle = FontStyle.Bold,
+                    normal = { textColor = Color.white },
+                };
+                GUI.Label(new Rect(0f, 0f, Screen.width, Screen.height), "LOADING...", style);
+            }
         }
 
         private void Awake()
@@ -526,6 +561,10 @@ namespace RoadRage.UnityRemake
 			gameObject.AddComponent<RoadRageHUD>().Initialize(car.GetComponent<ArcadeCarController>(), this);
 			if (HasCommandLineFlag("-picker"))
 				OpenPicker();
+			if (CommandLineValue("-soak=") != null)
+			{
+				gameObject.AddComponent<SoakProbe>();
+			}
 			var screenshotPath = CommandLineValue("-shot=");
 			if (!string.IsNullOrEmpty(screenshotPath))
 			{
@@ -855,6 +894,18 @@ namespace RoadRage.UnityRemake
 				else OpenPicker();
 			}
 
+			// Developer hotkeys below (P/K/N/1-0) stay out of release players: a stray
+			// number key would teleport a paying player to another biome mid-run.
+			if (Debug.isDebugBuild) DeveloperHotkeys();
+
+			// Street life is the only thing that moves on the Manhattan pavement. Resolved
+			// every frame so a biome switch cannot leave walkers standing in the wrong city.
+			if (streetLife != null)
+				streetLife.On = pedestriansOn && biomeName == Biomes[FdrDriveIndex];
+		}
+
+		private void DeveloperHotkeys()
+		{
 			// P measures the loaded world against Gate A's numbers.
 			if (GameInput.GetPKeyPressed()) LogLiveWorldCost();
 
@@ -883,12 +934,19 @@ namespace RoadRage.UnityRemake
 					SelectBiome(Biomes[ActiveBiomes[i]]);
 				}
 			}
-
-			// Street life is the only thing that moves on the Manhattan pavement. Resolved
-			// every frame so a biome switch cannot leave walkers standing in the wrong city.
-			if (streetLife != null)
-				streetLife.On = pedestriansOn && biomeName == Biomes[FdrDriveIndex];
 		}
+
+        // runInBackground is on (the self-test and captures need it), so without this an
+        // alt-tab left the truck driving blind into traffic. Pause only a live run.
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused || Application.isEditor || GameState.RunOver) return;
+            // Unattended measurement runs must keep driving whatever window has focus.
+            if (CommandLineValue("-soak=") != null || CommandLineValue("-shot=") != null) return;
+            var landing = RoadRageLandingDirector.Instance;
+            if (landing != null && landing.IsLandingActive) return;
+            OpenPicker();
+        }
 
         // Daily progress lives only in memory during a run (per-hit saves were dropped for
         // performance). Persist it when the app leaves the foreground so a mid-run background
@@ -900,6 +958,7 @@ namespace RoadRage.UnityRemake
 
         private void OnApplicationQuit()
         {
+            Debug.Log("RR_QUIT OnApplicationQuit");
             GameState.FlushDailyProgress();
             // Leaving play mode keeps runtime edits to the pipeline asset, so a Save Project
             // could write Greenwood's settings into it for every biome. Editor only: a player
@@ -4066,6 +4125,9 @@ namespace RoadRage.UnityRemake
                 mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             item.AddComponent<MeshFilter>().sharedMesh = mesh;
+            // Frees the mesh with its chunk: Destroy(chunk) alone left every ribbon behind
+            // (52 of each after 6.4 km on the B500, ~6 MB/km).
+            item.AddComponent<OwnedMesh>().Mesh = mesh;
             var renderer = item.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -15214,6 +15276,92 @@ namespace RoadRage.UnityRemake
                       $"tokens={GameState.ReviveTokens} charges={GameState.DoubleCharges}");
 
             Application.Quit();
+        }
+    }
+
+    /// -soak=<seconds> (with -autodrive -autosteer): drive unattended, then quit. Every 10 s
+    /// logs RR_SOAK with distance, average FPS, worst frame and memory, so Gate B's "memory
+    /// does not grow" and "frame time stays flat" are numbers, not impressions.
+    public sealed class SoakProbe : MonoBehaviour
+    {
+        private const float Warmup = 5f;
+        private const float Window = 10f;
+        private float duration, elapsed, windowTime, worst, worstOverall;
+        private int windowFrames, totalFrames, slowFrames;
+        private float totalTime;
+        private ArcadeCarController car;
+
+        private void Start()
+        {
+            float.TryParse(RoadRageBootstrap.CommandLineValue("-soak="),
+                System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out duration);
+            if (duration <= 0f) duration = 60f;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            car = FindAnyObjectByType<ArcadeCarController>();
+        }
+
+        private bool launched;
+        private int frame;
+
+        private void Update()
+        {
+            var dt = Time.unscaledDeltaTime;
+            elapsed += dt;
+            frame++;
+            // Every long frame, timed, so load cost and run-start cost can be told apart.
+            if (dt > 0.1f)
+                Debug.Log($"RR_HITCH frame={frame} t={Time.realtimeSinceStartup:0.00} ms={dt * 1000f:0} launched={launched}");
+            // Sit on the landing screen as a player would, then press START RUN.
+            if (!launched && elapsed >= Warmup && RoadRageLandingDirector.Instance != null)
+            {
+                launched = true;
+                Debug.Log($"RR_HITCH launch t={Time.realtimeSinceStartup:0.00}");
+                RoadRageLandingDirector.Instance.LaunchRun();
+                elapsed = 0f;
+                return;
+            }
+            if (!launched) return;
+            // Measurement only: the weaving autopilot wrecks within a minute, and the wreck
+            // hands the car to the aftertouch rig and waits for a player. Gate B needs 20 km.
+            GameState.Integrity = GameState.MaxIntegrity;
+            if (elapsed < Warmup) return;
+            windowFrames++; totalFrames++;
+            windowTime += dt; totalTime += dt;
+            worst = Mathf.Max(worst, dt);
+            if (dt > 1f / 30f) slowFrames++;
+            if (windowTime >= Window)
+            {
+                worstOverall = Mathf.Max(worstOverall, worst);
+                Debug.Log($"RR_SOAK t={elapsed:0} km={(car != null ? car.RoadDistance / 1000f : 0f):0.00} " +
+                          $"fps={windowFrames / windowTime:0.0} worstMs={worst * 1000f:0.0} " +
+                          $"memMB={UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} " +
+                          $"monoMB={System.GC.GetTotalMemory(false) / 1048576} runOver={GameState.RunOver} " +
+                          $"kph={(car != null ? car.SpeedKph : 0f):0} aftertouch={GameState.IsAftertouchActive} " +
+                          // Live object counts: which type accumulates is the leak.
+                          $"meshes={Resources.FindObjectsOfTypeAll<Mesh>().Length} " +
+                          $"mats={Resources.FindObjectsOfTypeAll<Material>().Length} " +
+                          $"tex={Resources.FindObjectsOfTypeAll<Texture>().Length} " +
+                          $"gos={Resources.FindObjectsOfTypeAll<GameObject>().Length}");
+                windowFrames = 0; windowTime = 0f; worst = 0f;
+            }
+            if (elapsed >= duration + Warmup)
+            {
+                // The most numerous material names: a leak shows as one name repeated.
+                foreach (var group in System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(
+                             System.Linq.Enumerable.GroupBy(Resources.FindObjectsOfTypeAll<Material>(), m => m.name),
+                             g => System.Linq.Enumerable.Count(g)), 12))
+                    Debug.Log($"RR_SOAK mat x{System.Linq.Enumerable.Count(group)} '{group.Key}'");
+                foreach (var group in System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(
+                             System.Linq.Enumerable.GroupBy(Resources.FindObjectsOfTypeAll<Mesh>(), m => m.name),
+                             g => System.Linq.Enumerable.Count(g)), 15))
+                    Debug.Log($"RR_SOAK mesh x{System.Linq.Enumerable.Count(group)} '{group.Key}'");
+                Debug.Log($"RR_SOAK END frames={totalFrames} fps={totalFrames / Mathf.Max(totalTime, 0.001f):0.0} " +
+                          $"worstMs={worstOverall * 1000f:0.0} below30={100f * slowFrames / Mathf.Max(totalFrames, 1):0.0}%");
+                Application.Quit();
+                enabled = false;
+            }
         }
     }
 

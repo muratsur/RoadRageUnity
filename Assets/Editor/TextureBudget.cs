@@ -41,6 +41,38 @@ namespace RoadRage.Editor
             return hero ? HeroAlbedo : PropAlbedo;
         }
 
+        /// The vrbn_studios NYC pack ships 975 textures at 4096 - 6.5 GB of a 9.8 GB Windows
+        /// build. Facades pass the camera at speed, so albedo/emission keep 2048 and the
+        /// low-frequency normal/mask maps drop to 1024. Batchmode:
+        ///   -executeMethod RoadRage.Editor.TextureBudget.ApplyVrbn
+        [MenuItem("Road Rage/Texture Budget/Cap vrbn_studios")]
+        public static void ApplyVrbn()
+        {
+            var changed = 0;
+            var paths = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/vrbn_studios" })
+                .Select(AssetDatabase.GUIDToAssetPath).ToList();
+            AssetDatabase.StartAssetEditing();
+            try
+            {
+                foreach (var path in paths)
+                {
+                    if (AssetImporter.GetAtPath(path) is not TextureImporter importer) continue;
+                    var lower = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+                    var budget = lower.Contains("albedo") || lower.Contains("emission") ? 2048 : 1024;
+                    if (importer.maxTextureSize <= budget) continue;
+                    importer.maxTextureSize = budget;
+                    importer.SaveAndReimport();
+                    changed++;
+                }
+            }
+            finally
+            {
+                AssetDatabase.StopAssetEditing();
+                AssetDatabase.Refresh();
+            }
+            Debug.Log($"RR_TEXBUDGET vrbn capped {changed}/{paths.Count} textures");
+        }
+
         public static void Apply()
         {
             var paths = AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/Resources" })

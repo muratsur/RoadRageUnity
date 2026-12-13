@@ -41,6 +41,55 @@ Honest state, desktop only. No device numbers exist.
 | Android FPS | **< 1 FPS on Helio G85 (2026-08-04)** |
 | Fresh-player runs | **zero** |
 
+**2026-12-13, PC/Steam chosen as the launch platform.** Release Windows build
+(`RoadRageCLI.BuildWindows`, no Development flag): 9.8 GB, of which 6.5 GB was the
+git-ignored `vrbn_studios` NYC pack at 4096. After `TextureBudget.ApplyVrbn`
+(albedo/emission 2048, other maps 1024): **5.0 GB**, 0 errors, `-selftest` PASS, 0 exceptions.
+
+**2026-12-13 per-biome sweep** — release player, RTX 5060 Ti, 1920x1080 windowed, clear
+weather, `-autodrive -autosteer -soak=60` (`SoakProbe`, RR_SOAK lines). Steady = mean of the
+10 s windows after the first; min = the worst 10 s window. 0 exceptions in all 18.
+
+| Biome | Steady FPS | Min window | Biome | Steady FPS | Min window |
+|---|---|---|---|---|---|
+| Greenwood | 54 | 48 | Hollywood Hills | 289 | 267 |
+| Snow Station | 118 | 58 | Mosel Valley | 245 | 164 |
+| Sewer Tunnel | 509 | 500 | Iceland Coast | 589 | 576 |
+| Tire District | 141 | 139 | Big Sur | 262 | 218 |
+| Alien Biomass | 161 | 156 | Sea to Sky | 106 | 88 |
+| Neon City | 138 | 103 | Amalfi Coast | 199 | 181 |
+| Red Canyon | 286 | 284 | Great Ocean Road | 401 | 359 |
+| Hong Kong | 478 | 446 | Transfagarasan | 353 | 207 |
+| Manhattan | 241 | 233 | FDR Drive | 288 | 279 |
+
+Caveats: the sweep's autopilot wrecked within a minute in some biomes (fixed afterwards:
+the probe now holds integrity), and the daytime is rolled per run, so a re-run of Greenwood
+on the fixed probe read 73-114 FPS. Treat Greenwood as the floor, roughly 50-110.
+
+**Start freeze (5-7 s) was the first frame, not START RUN.** `RR_HITCH` timing: frame 1 took
+5.7 s (the whole world is built in the bootstrap's Awake); pressing START RUN costs one
+~0.4 s frame. Fix: `LoadingScreen` presents a LOADING frame before the build (screenshots
+verified). The build itself still blocks for ~3-6 s.
+
+**2026-12-13 long drive (Gate B, partial)** — Greenwood/B500, release player, 1080p,
+`-soak=540`, 15.1 km in 9 min (traffic collisions kept it under 150 km/h). Average 117 FPS,
+no downward drift (first minutes ~110-120, last ~100-150), worst frame 129 ms, 0.2% of frames
+under 30 FPS, 0 exceptions, clean quit. Total memory rose steadily 1280 -> 1372 MB
+(~6 MB/km, roughly +900 MB per hour at 150 km/h).
+
+**Leak fixed (same day).** Live-object counts in `RR_SOAK` found two: every chunk's ribbon
+meshes (`CreateMeshObject`, "... Runtime Mesh", 52 of each after 6.4 km) outlived
+`Destroy(chunk)` - now freed by the existing `OwnedMesh`; and each police cruiser left ~10
+materials behind - now freed in `PoliceVehicleController.OnDestroy`, with the spike-strip and
+roof-sign materials shared. Re-run, same drive, nothing else running: 15.0 km, **memory
+1278 -> 1294 MB, flat after the first 2 km** (meshes ~1120-1150, materials ~525), 116 FPS
+average, worst frame 68 ms, 0.2% under 30 FPS, 0 exceptions, clean quit; `-selftest` PASS.
+
+**Measurement trap:** the Unity MCP tooling (`unity mcp`) launches the freshly built player
+after every build. Those copies run with no arguments, never quit and share the GPU - two
+long drives on 2026-12-13 read 94 and 54 FPS because of them. List `RoadRage.exe`
+processes before any FPS measurement.
+
 Greenwood at 31 FPS on a desktop GPU is the headline defect. A mid-range phone is roughly
 10–20× weaker. Until that number moves, nothing else about this project is decidable.
 
