@@ -4287,6 +4287,11 @@ namespace RoadRage.UnityRemake
                         else
                             assigned[i] = facadePass ? material : materials["City Limestone"];
                     }
+                    else if (pack == "Buildings" && (resourceName.StartsWith("NYCBlock6/") || resourceName == "NYC/tree") && sourceMaterial != null)
+                    {
+                        // Street props and trees keep their pack's own URP materials.
+                        assigned[i] = sourceMaterial;
+                    }
                     else if (pack == "CyberpunkCity" || pack == "Buildings" || resourceName.Contains("Buildings/"))
                     {
                         // This tested material.name == "Cyber Skyline" exactly. Manhattan
@@ -10283,7 +10288,7 @@ namespace RoadRage.UnityRemake
                 var along = distance + (i < 2 ? -1f : 1f) * (width * 0.32f);
                 var across = centreLateral + side * (i % 2 == 0 ? -depth * 0.3f : depth * 0.3f);
 
-                var tree = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Aspen_Tree_01",
+                var tree = PlaceBiomeModelOnRoad("Buildings", "NYC/tree",
                     (i & 1) == 0 ? materials["CS Tree Autumn"] : materials["CS Tree Golden"], along, across, pavingHeight,
                     new Vector3(0f, (BlockHash(block, i * 13) & 0x7fffffff) % 360, 0f), Vector3.one,
                     "Manhattan Plaza Tree", false);
@@ -10320,19 +10325,6 @@ namespace RoadRage.UnityRemake
         /// by on guesswork; a count is two lines and settles it.
         private int builtSkybridges, builtPlazas, builtFrontages, tintedWalls;
 
-        private static readonly (string Mesh, string MaterialKey, float Span)[] CitySampleVehicles =
-        {
-            ("SM_vehCar_vehicle02", "CS Taxi Yellow", 4.65f),
-            ("SM_vehCar_vehicle06", "CS Sedan Red", 4.55f),
-            ("SM_vehCar_vehicle07", "CS Sedan Blue", 4.60f),
-            ("SM_vehCar_vehicle12", "CS Taxi Yellow", 4.75f),
-            ("SM_vehCar_vehicle13", "CS Cruiser Black", 4.70f),
-            ("SM_vehVan_vehicle01", "CS Brushed Steel", 5.20f),
-            ("SM_vehBus_vehicle10", "CS Bus White", 11.40f),
-        };
-
-        private int lastParkedVehicleIdx = -1;
-
         /// Dresses a Manhattan avenue or FDR Drive waterfront corridor with the exported Epic Games
         /// CitySample (The Matrix Awakens NYC) street-level kit, including continuous 3D SM_Sidewalk_6_3_A
         /// flagstone sidewalks, a continuous 92m-deep paved concrete city-block apron (so no building ever
@@ -10349,7 +10341,7 @@ namespace RoadRage.UnityRemake
                 var mhHash = BlockHash(Mathf.FloorToInt(d / 37f), 71);
                 var dJitter = d + ((mhHash >> 3) % 11) - 5f;
                 var laneOffset = ((mhHash & 1) == 0 ? 1f : -1f) * (2.2f + (mhHash & 3) * 1.15f);
-                var manhole = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Kit_ManholeCover_A_01",
+                var manhole = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Sewer",
                     materials["CS Manhole Iron"], dJitter, laneOffset, 0.02f,
                     new Vector3(0f, mhHash & 0xff, 0f), Vector3.one, "CitySample Road Manhole", false);
                 if (manhole != null) NormalizeModelSpan(manhole, 0.95f, 0.02f, false);
@@ -10360,15 +10352,6 @@ namespace RoadRage.UnityRemake
             {
                 var block = Mathf.FloorToInt(z / 32f);
                 if (RoadPath.Covered(z, 12f)) continue;
-
-                // Continental Crosswalk at every 4th block intersection
-                if (block % 4 == 0)
-                {
-                    var xwalk = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_ROAD_27_3_0_27_crosswalk",
-                        materials["Road Marking"], z + 29.5f, 0f, 0.025f,
-                        new Vector3(0f, 90f, 0f), Vector3.one, "CitySample Crosswalk", false);
-                    if (xwalk != null) NormalizeModelSpan(xwalk, kerbEdge * 1.85f, 0.025f, false);
-                }
 
                 for (var side = -1; side <= 1; side += 2)
                 {
@@ -10384,22 +10367,13 @@ namespace RoadRage.UnityRemake
                         z + 16f, side * (kerbEdge + 45f), 0.04f,
                         new Vector3(92f, 0.14f, 33.2f), materials["NY Sidewalk"], Vector3.zero, false);
 
-                    // A1. Continuous Raised 3D SM_Sidewalk_6_3_A Flagstone Sidewalk along the kerb
-                    for (var sw = 0; sw < 4; sw++)
-                    {
-                        var swDist = z + 4f + sw * 8f;
-                        var swMesh = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Sidewalk_6_3_A",
-                            materials["CS Sidewalk Concrete"], swDist, side * (kerbEdge + 2.8f), 0.08f,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Raised Flagstone Sidewalk", false);
-                        if (swMesh != null) NormalizeModelSpan(swMesh, 8.2f, 0.08f, false);
-                    }
-
                     // A. Streetlamps (alternating Modern Cobrahead and Historic Bishop's Crook by district)
                     var lampDist = z + (side > 0 ? 11f : -7f);
-                    var lampMesh = ((block / 6) % 2 == 0) ? "SM_StreetLamp_A_Pole_Large" : "SM_StreetLamp_B";
-                    var lamp = PlaceBiomeModelOnRoad("CitySampleNYC", lampMesh, materials["CS Black Iron"],
+                    // NYC Block 6's lamp post (Asset Store): City Sample's lamps are Unreal-only and do
+                    // not ship. Every other CitySampleNYC placement below now finds no model and skips.
+                    var lamp = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/lampost2", materials["CS Black Iron"],
                         lampDist, side * (kerbEdge + 1.2f), sidewalkY,
-                        new Vector3(0f, armOverRoad, 0f), Vector3.one, "CitySample StreetLamp", false);
+                        new Vector3(0f, armOverRoad, 0f), Vector3.one, "NYC Street Lamp", false);
                     if (lamp != null)
                     {
                         NormalizeModelHeight(lamp, 7.6f, sidewalkY);
@@ -10407,29 +10381,10 @@ namespace RoadRage.UnityRemake
                             new Color(1f, 0.92f, 0.78f), 8f, 15f);
                     }
 
-                    // B. Parallel-parked CitySample NYC vehicle at irregular prime-hashed intervals (~42% of bays, never repeating consecutive cars)
-                    if (((hash >> 2) & 7) < 3)
-                    {
-                        var vIdx = (BlockHash(block * 17, side * 23) & 0x7fffffff) % CitySampleVehicles.Length;
-                        if (vIdx == lastParkedVehicleIdx)
-                            vIdx = (vIdx + 1 + ((hash >> 5) & 3)) % CitySampleVehicles.Length;
-                        if (vIdx == CitySampleVehicles.Length - 1 && (block % 7 != 0))
-                            vIdx = (vIdx + 2) % (CitySampleVehicles.Length - 1);
-                        lastParkedVehicleIdx = vIdx;
-
-                        var carOffset = 5.5f + ((hash >> 6) & 0x7fffffff) % 18;
-                        var spec = CitySampleVehicles[vIdx];
-                        var veh = PlaceBiomeModelOnRoad("CitySampleNYC", spec.Mesh, materials[spec.MaterialKey],
-                            z + carOffset, side * (kerbEdge - 1.15f), 0.04f,
-                            new Vector3(0f, facing, 0f), Vector3.one,
-                            "CitySample Parked Vehicle", false);
-                        if (veh != null) NormalizeModelSpan(veh, spec.Span, 0.04f, false);
-                    }
-
                     // C. Street trees in CitySample cast-iron square tree grates (Autumn Amber, Golden Ochre & Lush Green)
                     var treeDist = z + 2.5f + ((hash >> 3) & 7);
                     var treeLat = side * (kerbEdge + 1.65f);
-                    var grate = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_TreeBase_SquareGrill_A",
+                    var grate = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Treeground",
                         materials["CS Black Iron"], treeDist, treeLat, sidewalkY + 0.01f,
                         new Vector3(0f, facing, 0f), Vector3.one, "CitySample Tree Grate", false);
                     if (grate != null) NormalizeModelSpan(grate, 1.55f, sidewalkY + 0.01f, false);
@@ -10438,7 +10393,7 @@ namespace RoadRage.UnityRemake
                     var treeMat = treeSeason == 0 ? materials["CS Tree Autumn"]
                                 : treeSeason == 1 ? materials["CS Tree Golden"]
                                 : materials["Broadleaf Canopy"];
-                    var tree = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Aspen_Tree_01",
+                    var tree = PlaceBiomeModelOnRoad("Buildings", "NYC/tree",
                         treeMat, treeDist, treeLat, sidewalkY,
                         new Vector3(0f, (hash & 0xff), 0f), Vector3.one, "CitySample Street Tree", false);
                     if (tree != null) NormalizeModelHeight(tree, 7.2f + (hash & 3) * 0.85f, sidewalkY);
@@ -10447,17 +10402,17 @@ namespace RoadRage.UnityRemake
                     if (block % 2 == 1)
                     {
                         var sigDist = z + 26.5f;
-                        var signal = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_StreetLamp_A_StopLight_A",
+                        var signal = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Trafficlight",
                             materials["CS Black Iron"], sigDist, side * (kerbEdge + 1.05f), sidewalkY,
                             new Vector3(0f, armOverRoad, 0f), Vector3.one, "CitySample Traffic Signal", false);
                         if (signal != null) NormalizeModelHeight(signal, 6.8f, sidewalkY);
 
-                        var stSign = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_CTY_StreetSign_A01_N1",
+                        var stSign = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Parkimeter",
                             materials["CS Newsstand Green"], sigDist + 1.4f, side * (kerbEdge + 1.25f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Street Sign", false);
-                        if (stSign != null) NormalizeModelHeight(stSign, 3.1f, sidewalkY);
+                        if (stSign != null) NormalizeModelHeight(stSign, 1.35f, sidewalkY);
 
-                        var trash = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Trashcan_A_01",
+                        var trash = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Basket01",
                             materials["CS Black Iron"], sigDist - 1.5f, side * (kerbEdge + 1.25f), sidewalkY,
                             new Vector3(0f, (hash >> 4) & 0xff, 0f), Vector3.one, "CitySample Wire Trashcan", false);
                         if (trash != null) NormalizeModelHeight(trash, 1.05f, sidewalkY);
@@ -10466,7 +10421,7 @@ namespace RoadRage.UnityRemake
                     // E. LinkNYC Standing Digital Ad Totem along the kerb
                     if ((hash & 7) == 1)
                     {
-                        var linkTotem = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_StandingSignAd_A01_N1",
+                        var linkTotem = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Panel00",
                             materials["CS Brushed Steel"], z + 9.5f, side * (kerbEdge + 1.45f), sidewalkY,
                             new Vector3(0f, side > 0 ? 180f : 0f, 0f), Vector3.one, "CitySample LinkNYC Kiosk", false);
                         if (linkTotem != null) NormalizeModelHeight(linkTotem, 2.95f, sidewalkY);
@@ -10475,90 +10430,36 @@ namespace RoadRage.UnityRemake
                     // F. Paired NYC Newspaper Dispensers & Commuter Bicycles
                     if ((hash & 5) == 4)
                     {
-                        var dispLarge = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_NewsDispenser_Large_A_01",
+                        var dispLarge = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Newspapers",
                             materials["CS Sedan Blue"], z + 6.8f, side * (kerbEdge + 1.65f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample News Dispenser Large", false);
                         if (dispLarge != null) NormalizeModelHeight(dispLarge, 1.25f, sidewalkY);
 
-                        var dispSmall = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_NewsDispenser_Small_A_01",
+                        var dispSmall = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Newspaper00",
                             materials["CS Sedan Red"], z + 7.7f, side * (kerbEdge + 1.65f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample News Dispenser Small", false);
                         if (dispSmall != null) NormalizeModelHeight(dispSmall, 1.08f, sidewalkY);
 
-                        var bike = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Bicycle_A_01",
+                        var bike = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Fireplug",
                             materials["CS Brushed Steel"], z + 9.2f, side * (kerbEdge + 1.55f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Parked Bicycle", false);
-                        if (bike != null) NormalizeModelHeight(bike, 1.08f, sidewalkY);
+                        if (bike != null) NormalizeModelHeight(bike, 0.85f, sidewalkY);
                     }
 
-                    // G. Glass Bus Shelters & Bus Stop Signs or Green NYC Newsstands
+                    // G. Bus shelters. City Sample's crosswalks, parked cars, newsstands, cafes,
+                    // scaffolding and work zones had no equivalent in an owned pack and are gone.
                     if (block % 7 == 2 && side > 0)
                     {
-                        var shelter = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_CTY_BusStop_A01_N1",
+                        var shelter = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Busstop",
                             materials["CS Black Iron"], z + 18.5f, side * (kerbEdge + 2.6f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Bus Shelter", false);
                         if (shelter != null) NormalizeModelHeight(shelter, 3.35f, sidewalkY);
-
-                        var busSign = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_BusStopSign_A",
-                            materials["CS Black Iron"], z + 22.2f, side * (kerbEdge + 1.35f), sidewalkY,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Bus Stop Sign", false);
-                        if (busSign != null) NormalizeModelHeight(busSign, 2.85f, sidewalkY);
-                    }
-                    else if (block % 7 == 5 && (side < 0 || isFdr))
-                    {
-                        var booth = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_NewsBooth_A_01",
-                            materials["CS Newsstand Green"], z + 18.0f, side * (kerbEdge + 2.7f), sidewalkY,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Newsstand", false);
-                        if (booth != null) NormalizeModelHeight(booth, 2.85f, sidewalkY);
-                    }
-
-                    // H. Sidewalk Cafe Tables & Red Umbrellas (in SoHo/Midtown blocks)
-                    if (block % 5 == 1 && ((hash >> 5) & 1) == 0)
-                    {
-                        for (var c = 0; c < 2; c++)
-                        {
-                            var cafeDist = z + 11.0f + c * 3.6f;
-                            var cafeLat = side * (kerbEdge + 3.4f);
-                            var table = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_StoneTable_Circle_A",
-                                materials["CS Cafe Stone"], cafeDist, cafeLat, sidewalkY,
-                                Vector3.zero, Vector3.one, "CitySample Cafe Table", false);
-                            if (table != null) NormalizeModelHeight(table, 0.82f, sidewalkY);
-
-                            var umbrella = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Umbella_A",
-                                materials["CS Sedan Red"], cafeDist, cafeLat, sidewalkY,
-                                new Vector3(0f, c * 45f, 0f), Vector3.one, "CitySample Cafe Umbrella", false);
-                            if (umbrella != null) NormalizeModelHeight(umbrella, 2.45f, sidewalkY);
-                        }
-                    }
-
-                    // I. Sidewalk Scaffolding Sheds & ConEd Barricade/Cone Workzones
-                    if (block % 8 == 3 && (side < 0 || isFdr))
-                    {
-                        var scaffold = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Scaffolding_metal_N1",
-                            materials["CS Brushed Steel"], z + 14f, side * (kerbEdge + 2.8f), sidewalkY,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Sidewalk Scaffolding", false);
-                        if (scaffold != null) NormalizeModelHeight(scaffold, 4.4f, sidewalkY);
-                    }
-                    else if (block % 9 == 5 && side > 0)
-                    {
-                        var barricade = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Barricade_A",
-                            materials["CS Taxi Yellow"], z + 14.0f, side * (kerbEdge + 1.4f), sidewalkY,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Barricade", false);
-                        if (barricade != null) NormalizeModelHeight(barricade, 1.05f, sidewalkY);
-
-                        for (var k = 0; k < 2; k++)
-                        {
-                            var cone = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_Cone_C_A",
-                                materials["CS Safety Orange"], z + 12.8f + k * 2.4f, side * (kerbEdge + 1.25f), sidewalkY,
-                                Vector3.zero, Vector3.one, "CitySample Traffic Cone", false);
-                            if (cone != null) NormalizeModelHeight(cone, 0.78f, sidewalkY);
-                        }
                     }
 
                     // J. Park Benches every 5 blocks
                     if (block % 5 == 0)
                     {
-                        var bench = PlaceBiomeModelOnRoad("CitySampleNYC", "SM_street_bench",
+                        var bench = PlaceBiomeModelOnRoad("Buildings", "DemoCity/bench",
                             materials["CS Newsstand Green"], z + 12.5f, side * (kerbEdge + 3.1f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Street Bench", false);
                         if (bench != null) NormalizeModelHeight(bench, 0.92f, sidewalkY);
