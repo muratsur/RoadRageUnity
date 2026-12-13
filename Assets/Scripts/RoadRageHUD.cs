@@ -44,6 +44,7 @@ namespace RoadRage.UnityRemake
         {
             car = controller;
             world = bootstrap;
+            AudioListener.volume = sfxEnabled ? 1f : 0f;
         }
 
         /// Font sizes are authored against a 900px-tall screen. Phones in landscape are
@@ -629,7 +630,7 @@ namespace RoadRage.UnityRemake
                 }
                 titleStyle.normal.textColor = prevColor;
             }
-            GUI.Label(new Rect(Screen.width - 240f, 68f, 130f, 32f), $"{Mathf.RoundToInt(1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f))} FPS", readoutStyle); // under MENU, not on it
+            if (showFps) GUI.Label(new Rect(Screen.width - 240f, 68f, 130f, 32f), $"{Mathf.RoundToInt(1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f))} FPS", readoutStyle); // under MENU, not on it
             
             var pauseRect = new Rect(Screen.width - 130f, 20f, 110f, 44f);
             if (GUI.Button(pauseRect, w.PickerOpen ? "RESUME" : "PAUSE", buttonStyle))
@@ -1509,8 +1510,18 @@ namespace RoadRage.UnityRemake
         }
 
         private bool settingsOpen = false;
-        private bool sfxEnabled = true;
-        private bool showFps = true;
+        // Persisted like music and haptics, so a player's choices survive a relaunch.
+        private static bool sfxEnabled
+        {
+            get => PlayerPrefs.GetInt("RR_SFX", 1) == 1;
+            set { PlayerPrefs.SetInt("RR_SFX", value ? 1 : 0); PlayerPrefs.Save(); AudioListener.volume = value ? 1f : 0f; }
+        }
+        // Hidden by default in release players; developers still see it.
+        private static bool showFps
+        {
+            get => PlayerPrefs.GetInt("RR_SHOW_FPS", Debug.isDebugBuild ? 1 : 0) == 1;
+            set { PlayerPrefs.SetInt("RR_SHOW_FPS", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
 
         private void DrawLandingScreen()
         {
@@ -2140,7 +2151,7 @@ namespace RoadRage.UnityRemake
             var w = Screen.width;
             var h = Screen.height;
             var modalW = Mathf.Min(w * 0.7f, 400f);
-            var modalH = Mathf.Min(h * 0.8f, 460f);
+            var modalH = Mathf.Min(h * 0.85f, 520f);
             var modalX = w * 0.5f - modalW * 0.5f;
             var modalY = h * 0.5f - modalH * 0.5f;
 
@@ -2163,7 +2174,6 @@ namespace RoadRage.UnityRemake
             if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"SOUND EFFECTS: {(sfxEnabled ? "ON 🔊" : "OFF 🔇")}", btnS))
             {
                 sfxEnabled = !sfxEnabled;
-                AudioListener.volume = sfxEnabled ? 1f : 0f;
             }
             rowY += rowH + 8f;
 
@@ -2199,16 +2209,35 @@ namespace RoadRage.UnityRemake
             }
             rowY += rowH + 8f;
 
+            // Desktop only: phones have no window mode and leave apps from the OS.
+            if (!Application.isMobilePlatform)
+            {
+                var full = Screen.fullScreenMode != FullScreenMode.Windowed;
+                if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"DISPLAY: {(full ? "FULLSCREEN" : "WINDOWED")}", btnS))
+                {
+                    // Unity persists the chosen mode itself between launches.
+                    Screen.fullScreenMode = full ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow;
+                }
+                rowY += rowH + 8f;
+            }
+
             if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), "CREDITS", btnS))
             {
                 creditsOpen = true;
             }
             rowY += rowH + 14f;
 
-            // Close Button
-            if (GUI.Button(new Rect(modalX + modalW * 0.5f - 70f, rowY, 140f, rowH), "CLOSE", btnS))
+            var bottomW = Application.isMobilePlatform ? 140f : 290f;
+            var bottomX = modalX + modalW * 0.5f - bottomW * 0.5f;
+            if (GUI.Button(new Rect(bottomX, rowY, 140f, rowH), "CLOSE", btnS))
             {
                 settingsOpen = false;
+            }
+            // Application.Quit runs OnApplicationQuit, which saves before WindowsQuit ends the process.
+            if (!Application.isMobilePlatform &&
+                GUI.Button(new Rect(bottomX + 150f, rowY, 140f, rowH), "QUIT GAME", btnS))
+            {
+                Application.Quit();
             }
         }
 

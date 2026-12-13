@@ -329,6 +329,8 @@ namespace RoadRage.UnityRemake
         private readonly List<SpikeStrip> activeSpikes = new();
         private float spikeTimer;
 
+        private static Material spikeMaterial;
+
         private void SpawnSpikeStrip()
         {
             var targetDist = playerController.RoadDistance + 190f;
@@ -353,10 +355,14 @@ namespace RoadRage.UnityRemake
             var renderer = strip.GetComponent<Renderer>();
             if (renderer != null)
             {
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                { name = "Spike Strip", color = new Color(0.85f, 0.72f, 0.12f) };
-                if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0.8f);
-                renderer.sharedMaterial = mat;
+                // One shared material: a new one per strip outlived the strip (leak).
+                if (spikeMaterial == null)
+                {
+                    spikeMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                    { name = "Spike Strip", color = new Color(0.85f, 0.72f, 0.12f) };
+                    if (spikeMaterial.HasProperty("_Metallic")) spikeMaterial.SetFloat("_Metallic", 0.8f);
+                }
+                renderer.sharedMaterial = spikeMaterial;
             }
 
             activeSpikes.Add(new SpikeStrip
@@ -548,6 +554,16 @@ namespace RoadRage.UnityRemake
         public static readonly List<PoliceVehicleController> OnRoad = new();
         public bool IsWrecked => isWrecked;
 
+        /// Materials this cruiser built for itself. Destroying the GameObject does not free
+        /// them: every cruiser of a pursuit left ~10 behind (~65 per km on the B500).
+        private readonly List<Material> ownedMaterials = new();
+        private Material Own(Material material) { ownedMaterials.Add(material); return material; }
+
+        private void OnDestroy()
+        {
+            foreach (var material in ownedMaterials) if (material != null) Destroy(material);
+        }
+
         private void OnEnable()
         {
             VehicleContacts.Register(this);
@@ -683,11 +699,11 @@ namespace RoadRage.UnityRemake
                 vehicleInstance.transform.localScale = Vector3.one;
 
                 var renderers = vehicleInstance.GetComponentsInChildren<Renderer>();
-                var paintMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                var paintMat = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
                 {
                     // Dark interceptor navy; silver on the B500, where the blue is the band.
                     color = European ? new Color(0.70f, 0.72f, 0.76f) : new Color(0.04f, 0.06f, 0.10f)
-                };
+                });
                 if (paintMat.HasProperty("_Smoothness")) paintMat.SetFloat("_Smoothness", 0.85f);
                 if (paintMat.HasProperty("_Metallic")) paintMat.SetFloat("_Metallic", 0.65f);
 
@@ -730,10 +746,10 @@ namespace RoadRage.UnityRemake
                 body.transform.SetParent(transform, false);
                 body.transform.localPosition = new Vector3(0f, 0.6f, 0f);
                 body.transform.localScale = new Vector3(2.0f, 1.25f, 4.4f);
-                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+                var mat = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
                 {
                     color = new Color(0.04f, 0.06f, 0.10f)
-                };
+                });
                 body.GetComponent<Renderer>().material = mat;
             }
 
@@ -743,10 +759,10 @@ namespace RoadRage.UnityRemake
             bullbar.transform.SetParent(transform, false);
             bullbar.transform.localPosition = new Vector3(0f, 0.55f, 2.3f);
             bullbar.transform.localScale = new Vector3(1.7f, 0.55f, 0.18f);
-            var barMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+            var barMat = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
             {
                 color = new Color(0.12f, 0.12f, 0.12f)
-            };
+            });
             bullbar.GetComponent<Renderer>().material = barMat;
             Destroy(bullbar.GetComponent<Collider>());
         }
@@ -809,7 +825,7 @@ namespace RoadRage.UnityRemake
                         // One painted copy per source material, shared by every part.
                         if (!painted.TryGetValue(materials[i], out var copy))
                         {
-                            copy = new Material(materials[i]) { name = materials[i].name + " (Police)" };
+                            copy = Own(new Material(materials[i]) { name = materials[i].name + " (Police)" });
                             copy.SetColor("_BaseColor", paint);
                             painted[materials[i]] = copy;
                         }
@@ -990,16 +1006,16 @@ namespace RoadRage.UnityRemake
             barFrame.name = "Lightbar Frame";
             barFrame.transform.SetParent(lightbarRoot.transform, false);
             barFrame.transform.localScale = new Vector3(1.15f, 0.08f, 0.22f);
-            barFrame.GetComponent<Renderer>().material = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")) { color = new Color(0.05f, 0.05f, 0.05f) };
+            barFrame.GetComponent<Renderer>().material = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")) { color = new Color(0.05f, 0.05f, 0.05f) });
             Destroy(barFrame.GetComponent<Collider>());
 
             var leftColour = European ? PoliceBlueB : Color.red;
-            redLedMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            redLedMat = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")));
             redLedMat.color = leftColour;
             redLedMat.EnableKeyword("_EMISSION");
             redLedMat.SetColor("_EmissionColor", leftColour * 4.5f);
 
-            blueLedMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            blueLedMat = Own(new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")));
             blueLedMat.color = Color.blue;
             blueLedMat.EnableKeyword("_EMISSION");
             blueLedMat.SetColor("_EmissionColor", Color.blue * 4.5f);
@@ -1347,6 +1363,7 @@ namespace RoadRage.UnityRemake
     {
         private static Material band;
         private static Material panel;
+        private static Material housingMaterial;
         private static string loaded;
         public static string Sheet = "Police/T_polizei";
 
@@ -1402,7 +1419,9 @@ namespace RoadRage.UnityRemake
             housing.transform.SetParent(lightbar, false);
             housing.transform.localPosition = new Vector3(0f, 0.14f, 0f);
             housing.transform.localScale = new Vector3(0.78f, 0.16f, 0.12f);
-            housing.GetComponent<Renderer>().sharedMaterial = new Material(band.shader) { color = new Color(0.04f, 0.04f, 0.05f) };
+            // Shared, like band and panel: one per cruiser outlived the cruiser.
+            housingMaterial ??= new Material(band.shader) { color = new Color(0.04f, 0.04f, 0.05f) };
+            housing.GetComponent<Renderer>().sharedMaterial = housingMaterial;
             Object.Destroy(housing.GetComponent<Collider>());
             Quad(lightbar, panel, new Vector3(0f, 0.14f, -0.062f), Quaternion.identity, 0.74f, 0.14f);
             Quad(lightbar, panel, new Vector3(0f, 0.14f, 0.062f), Quaternion.Euler(0f, 180f, 0f), 0.74f, 0.14f);
