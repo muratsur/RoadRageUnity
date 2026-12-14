@@ -3,7 +3,17 @@ guid: 4cbcc8481e75b0d4593f946746ffff91
 ModelImporter:
   serializedVersion: 24501
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Optimized_Bark_Material.003
+    second: {fileID: 2100000, guid: f5da17397a86c23439f2b5e7a8edb6e5, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Optimized_Leaf_Material.003
+    second: {fileID: 2100000, guid: 201505b44585cd043914b10b8454e394, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

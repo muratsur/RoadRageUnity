@@ -34,6 +34,7 @@ FDR Drive's facades: ambientCG, CC0.
 FDR Drive's asphalt, pavement and concrete: Quixel Megascans (Fab), Standard License.
 FDR Drive's front-row buildings: NYC-Like City Buildings Set (PBR).
 Crash sounds: Kenney Impact Sounds and OpenGameArt collections, CC0.
+Emoji by EmojiOne, CC BY 4.0.
 
 AUDIO ENGINE
 Made with FMOD Studio by Firelight Technologies Pty Ltd.
