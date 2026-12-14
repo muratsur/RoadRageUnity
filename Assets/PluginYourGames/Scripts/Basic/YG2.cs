@@ -43,6 +43,10 @@ namespace YG
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Initialize()
         {
+#if UNITY_STANDALONE && !UNITY_EDITOR
+            // RoadRage: web-portal SDK; the Steam/desktop player never starts it.
+            return;
+#endif
 #if UNITY_EDITOR
             // Reset static for ESC
             _SDKEnabled = false;
