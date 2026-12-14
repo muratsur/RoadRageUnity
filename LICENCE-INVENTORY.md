@@ -5,6 +5,31 @@ Built 2026-12-13 from what the release player actually ships (`build/release_bui
 (`%APPDATA%\Unity\Asset Store-5.x`), ATTRIBUTION/source files in the project and git history.
 Not legal advice: each **CHECK** needs the store page or receipt, not this file.
 
+## Recheck 2026-12-14 (build 35, 5.08 GB)
+
+Re-read the "Used Assets" list of `build/release_build35.log` against this file. Everything
+below the line was still accurate; these are the differences.
+
+| Shipped | Size | Finding |
+|---|---|---|
+| `Resources/Biomes/ManhattanGIS` | 126 MB | **Not in git** (untracked), yet ships. Holds a copy of the vrbn buildings (Asset Store, fine), and `SM_NYC_*` / `SM_GIS_Bldg_*` OBJ boxes plus `T_*_BC/EM/RO` textures that are script-generated (flat-shaded windows, no photo detail): own work, fine. Commit or archive it so a release can be rebuilt. Trademark note below still applies to `SM_NYC_EmpireState`, `SM_NYC_OneWTC`, `SM_NYC_Flatiron`. |
+| `Resources/Buildings/USA_VRBN` | 53 MB | **Not in git** (untracked), yet ships. Byte-identical copies of vrbn studios FBX (Asset Store, fine). Same commit-or-archive point. |
+| `Resources/Decals` (`D_graffiti_*`, `D_tag_*`) | 8 MB | Initial commit, no source; `D_graffiti_02` looked like an artist's piece. **Removed 2026-12-14**: the five images and their (unused) decal materials are gone; grime, oil, patch and tyre decals stay. |
+| `Resources/Hideout` (scanned tree, rock, tank, small vehicle, sign, plant) | 6 MB | Initial commit, no source, not in the Asset Store cache. "scanned_tree" suggests a photogrammetry download (Poly Haven / Sketchfab?). **CHECK**. |
+| `Assets/OutPost/.../BigTree_Textures/diffuse.png` | 1.3 MB | Shipped only because the NYC/USA `tree.fbx` asked for a texture named `diffuse.png` and Unity's global name search found OutPost's. **Fixed 2026-12-14**: both `tree.fbx` imports now map their bark and leaf materials to the NYC pack's own `bark.mat` / `Leaves.mat` (as the pack's Tree prefab does), and the two orphaned `diffuse.mat` are deleted. Build 37 ships no OutPost texture, only its 0.1 KB `FPS_Camera.cs` script. |
+| TextMesh Pro `EmojiOne.png` | small | Ships. CC BY 4.0 credit **added** to `Credits.txt` 2026-12-14. |
+| `Assets/PluginYourGames` | code only | Still compiled in; since PR #69 it never starts on desktop. Harmless; removal optional. |
+
+Not shipped (present in Assets, absent from the build, nothing to clear): 3DShapes, Arabic
+Neoclassical, Houses_Pack, Sat Productions, CS - Signs Free, FreeMountain,
+GabrielAguiarProductions, Gregor Quendel ambience, RegularImpactsSFX, Car and transportation
+sounds, Vehicle_Essentials, UnityTechnologies samples, the Epic City Sample (already removed).
+
+Still open from the list below: Asian Canal Fab licence, the 13 initial-commit biomes,
+Synty vehicles, Rodin commercial rights (TestAssets + CountryCars, 1.1 GB), JPickup,
+Megascans via Fab, FMOD Indie registration, EpicLeaderboard terms, the RAMLINE name search.
+All of these need your receipts or accounts; none can be settled from the project.
+
 ## Blocker
 
 | Shipped | Size | Source | Problem |

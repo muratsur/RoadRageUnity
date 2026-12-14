@@ -3105,11 +3105,6 @@ namespace RoadRage.UnityRemake
             Decal("Decal Grime", "D_grime_patch", 0.18f, 0.16f, Color.white);
             Decal("Decal Oil", "D_oil_stain", 0.62f, 0.34f, Color.white);
             Decal("Decal Patch", "D_patch_repair", 0.25f, 0.22f, Color.white);
-            Decal("Decal Graffiti A", "D_graffiti_01", 0.30f, 0.92f, Color.white);
-            Decal("Decal Graffiti B", "D_graffiti_02", 0.30f, 0.92f, Color.white);
-            Decal("Decal Graffiti C", "D_graffiti_03", 0.30f, 0.92f, Color.white);
-            Decal("Decal Tag A", "D_tag_01", 0.28f, 0.80f, Color.white);
-            Decal("Decal Tag B", "D_tag_02", 0.28f, 0.80f, Color.white);
         }
 
         /// A decal patch that follows the road's curve and camber. Built as its own small
