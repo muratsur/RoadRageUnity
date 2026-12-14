@@ -11836,10 +11836,21 @@ namespace RoadRage.UnityRemake
             foreach (var material in renderer.sharedMaterials)
             {
                 if (material == null || material.shader == null || !material.shader.isSupported ||
-                    material.shader.name == "Hidden/InternalErrorShader")
+                    material.shader.name == "Hidden/InternalErrorShader" || !ForThisPipeline(material.shader))
                     return false;
             }
             return true;
+        }
+
+        /// An HDRP shader graph still reports isSupported under URP and draws magenta: the
+        /// pack's URP Great Ash and Birch 4 each kept one HDRP material. Its only untagged
+        /// subshader is Shader Graph's error fallback, so a pack shader must carry a URP one.
+        private static bool ForThisPipeline(Shader shader)
+        {
+            var tag = new ShaderTagId("RenderPipeline");
+            for (var i = 0; i < shader.subshaderCount; i++)
+                if (shader.FindSubshaderTagValue(i, tag).name == "UniversalPipeline") return true;
+            return false;
         }
 
         /// Broadleaf trees (beech, oak ...) from the pack, mixed into the conifers.
