@@ -295,6 +295,49 @@ namespace RoadRage.UnityRemake
             else if (panel == "fury") furyOpen = true;
             else if (panel == "settings") settingsOpen = true;
             else if (panel == "credits") settingsOpen = creditsOpen = true;
+            var padTest = RoadRageBootstrap.CommandLineValue("-padtest=");
+            if (padTest != null) StartCoroutine(PadSelfTest(padTest));
+        }
+
+        private Rect padTestTarget;
+
+        /// -padtest=<screenshot path>: a virtual gamepad moves the menu pointer, clicks GARAGE
+        /// on the landing screen with A and backs out with B, then logs RR_PADTEST and quits.
+        private System.Collections.IEnumerator PadSelfTest(string shotPath)
+        {
+            while (RoadRageLandingDirector.Instance == null || !RoadRageLandingDirector.Instance.IsLandingActive) yield return null;
+            yield return new WaitForSecondsRealtime(2f);
+            var pad = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Gamepad>();
+            void Send(Vector2 stick, UnityEngine.InputSystem.LowLevel.GamepadButton? button) =>
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(pad, button.HasValue
+                    ? new UnityEngine.InputSystem.LowLevel.GamepadState { leftStick = stick }.WithButton(button.Value)
+                    : new UnityEngine.InputSystem.LowLevel.GamepadState { leftStick = stick });
+
+            Send(new Vector2(1f, 0f), null);
+            yield return new WaitForSecondsRealtime(0.3f);
+            Send(Vector2.zero, null);
+            yield return null;
+            var moved = GameInput.PadPointerActive && padPointer.x > Screen.width * 0.5f;
+
+            padPointer = padTestTarget.center;
+            yield return new WaitForSecondsRealtime(0.3f);
+            ScreenCapture.CaptureScreenshot(shotPath);
+            Send(Vector2.zero, UnityEngine.InputSystem.LowLevel.GamepadButton.South);
+            yield return null;
+            yield return null;
+            Send(Vector2.zero, null);
+            yield return new WaitForSecondsRealtime(0.5f);
+            var clicked = garageOpen;
+            var stayedOnLanding = RoadRageLandingDirector.Instance.IsLandingActive;
+
+            Send(Vector2.zero, UnityEngine.InputSystem.LowLevel.GamepadButton.East);
+            yield return null;
+            yield return null;
+            Send(Vector2.zero, null);
+            yield return new WaitForSecondsRealtime(0.5f);
+            Debug.Log($"RR_PADTEST moved={moved} clicked={clicked} stayedOnLanding={stayedOnLanding} garageAfterB={garageOpen} " +
+                      (moved && clicked && stayedOnLanding ? "PASS" : "FAIL"));
+            Application.Quit();
         }
 
         /// Store/press captures must not show the HUD, the mobile touch buttons or the
@@ -451,7 +494,109 @@ namespace RoadRage.UnityRemake
             GUI.Label(chipRect, $"{gap:0} m", markerSubStyle);
         }
 
+        // Controller in menus: the left stick or d-pad moves a pointer, A clicks, B is Escape
+        // and the right stick scrolls. They reach the menus as ordinary IMGUI events, so every
+        // button and every [ESC] handler works without pad code of its own.
+        private Vector2 padPointer, padScroll, lastMousePos;
+        private int padClickStage; // 1: send MouseDown, 2: send MouseUp
+        private bool padBack;
+
+        private bool PadMenuOpen(RoadRageBootstrap w) =>
+            !w.PickerOpen && !GameState.IsAftertouchActive &&
+            (garageOpen || missionsOpen || wheelOpen || furyOpen || creditsOpen || GameState.RunOver
+             || (RoadRageLeaderboardDirector.Instance != null && RoadRageLeaderboardDirector.Instance.IsLeaderboardOpen)
+             || (RoadRageLandingDirector.Instance != null && RoadRageLandingDirector.Instance.IsLandingActive));
+
+        private void UpdatePadPointer()
+        {
+            var w = World;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            if (w == null || pad == null || !PadMenuOpen(w))
+            {
+                GameInput.PadPointerActive = false;
+                padClickStage = 0;
+                return;
+            }
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            if (mouse != null)
+            {
+                var m = mouse.position.ReadValue();
+                if ((m - lastMousePos).sqrMagnitude > 4f) GameInput.PadPointerActive = false;
+                lastMousePos = m;
+            }
+            var move = pad.leftStick.ReadValue() + pad.dpad.ReadValue();
+            if (move.sqrMagnitude > 0.04f)
+            {
+                if (!GameInput.PadPointerActive) padPointer = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+                GameInput.PadPointerActive = true;
+                padPointer += new Vector2(move.x, -move.y) * (Screen.height * 1.1f * Time.unscaledDeltaTime);
+                padPointer = new Vector2(Mathf.Clamp(padPointer.x, 0f, Screen.width - 1f), Mathf.Clamp(padPointer.y, 0f, Screen.height - 1f));
+            }
+            if (pad.buttonEast.wasPressedThisFrame)
+            {
+                // These panels only close from their BACK/CLOSE button; the rest handle Escape.
+                if (garageOpen) CloseGarage();
+                else if (missionsOpen) missionsOpen = false;
+                else if (creditsOpen) creditsOpen = false;
+                else if (settingsOpen) settingsOpen = false;
+                else padBack = true;
+            }
+            if (!GameInput.PadPointerActive) return;
+            if (pad.buttonSouth.wasPressedThisFrame && padClickStage == 0) padClickStage = 1;
+            var s = pad.rightStick.ReadValue();
+            if (s.sqrMagnitude > 0.04f) padScroll += new Vector2(s.x, -s.y) * (40f * Time.unscaledDeltaTime);
+        }
+
         private void OnGUI()
+        {
+            var e = Event.current;
+            Event injected = null;
+            // Layout events are free to replace: nothing here uses GUILayout.
+            if (e.type == EventType.Layout)
+            {
+                if (padClickStage > 0)
+                {
+                    injected = new Event { type = padClickStage == 1 ? EventType.MouseDown : EventType.MouseUp, button = 0, clickCount = 1, mousePosition = padPointer };
+                    padClickStage = padClickStage == 1 ? 2 : 0;
+                }
+                else if (padBack)
+                {
+                    injected = new Event { type = EventType.KeyDown, keyCode = KeyCode.Escape };
+                    padBack = false;
+                }
+                else if (padScroll != Vector2.zero)
+                {
+                    injected = new Event { type = EventType.ScrollWheel, delta = padScroll, mousePosition = padPointer };
+                    padScroll = Vector2.zero;
+                }
+            }
+            else if (GameInput.PadPointerActive && e.type == EventType.Repaint)
+            {
+                e.mousePosition = padPointer; // hover highlight follows the pad pointer
+            }
+
+            if (injected != null)
+            {
+                Event.current = injected;
+                DrawGui();
+                Event.current = e;
+                return;
+            }
+            DrawGui();
+
+            if (GameInput.PadPointerActive && e.type == EventType.Repaint && !HideForCapture)
+            {
+                var r = 9f * UiScale;
+                var prev = GUI.color;
+                GUI.color = Color.black;
+                GUI.DrawTexture(new Rect(padPointer.x - r - 2f, padPointer.y - r - 2f, r * 2f + 4f, r * 2f + 4f), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.82f, 0.22f);
+                GUI.DrawTexture(new Rect(padPointer.x - r, padPointer.y - r, r * 2f, r * 2f), Texture2D.whiteTexture);
+                GUI.color = prev;
+            }
+        }
+
+        private void DrawGui()
         {
             if (HideForCapture) return;
             EnsureStyles();
@@ -1652,6 +1797,7 @@ namespace RoadRage.UnityRemake
             var dockBtnStyle = new GUIStyle(buttonStyle) { fontSize = Mathf.RoundToInt(12 * s) };
 
             // Dock Button 1: GARAGE
+            padTestTarget = new Rect(dockStartX, dockY, dockBtnW, dockBtnH);
             if (GUI.Button(new Rect(dockStartX, dockY, dockBtnW, dockBtnH), "GARAGE [G]", dockBtnStyle))
             {
                 garageOpen = true;
@@ -2358,6 +2504,7 @@ namespace RoadRage.UnityRemake
 
         private void Update()
         {
+            UpdatePadPointer();
             var w = World;
             if (w == null || !w.PickerOpen) return;
 

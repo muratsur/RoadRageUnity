@@ -8,6 +8,10 @@ namespace RoadRage.UnityRemake
 {
     public static class GameInput
     {
+        /// Set by the HUD while the pad is steering its menu pointer; A then clicks
+        /// under the pointer instead of launching the run.
+        public static bool PadPointerActive;
+
         public static bool GetEscapePressed()
         {
             try
@@ -39,7 +43,7 @@ namespace RoadRage.UnityRemake
                     || kb.numpadEnterKey.wasPressedThisFrame)) return true;
                 var pad = UnityEngine.InputSystem.Gamepad.current;
                 if (pad != null && (pad.startButton.wasPressedThisFrame
-                    || pad.buttonSouth.wasPressedThisFrame)) return true;
+                    || (pad.buttonSouth.wasPressedThisFrame && !PadPointerActive))) return true;
             }
             catch {}
             try
