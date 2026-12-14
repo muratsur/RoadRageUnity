@@ -68,6 +68,9 @@ namespace RoadRage.UnityRemake
         private void DriveCinematically()
         {
             TouchThrottle = 1f;
+            // Captures want the flames: burn the tank whenever it fills, then let it refill.
+            var boost = RoadRageBoostDirector.Instance;
+            if (boost != null) boost.TouchNitroPressed = boost.IsFullBoost || (boost.IsBoosting && boost.BoostAmount > 0f);
 
             // An innocent directly in the path always wins - swerving away from one is
             // the clearest way to show that the game asks you to judge, not just crash.
