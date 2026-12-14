@@ -251,7 +251,7 @@ namespace RoadRage.UnityRemake
                     if (AirtimeDuration > 0.45f)
                     {
                         var bonus = Mathf.RoundToInt(AirtimeDuration * 1200f);
-                        GameState.Award(bonus, $"🚀 AIRTIME STUNT ({AirtimeDuration:0.1}s)");
+                        GameState.Award(bonus, $"AIRTIME STUNT ({AirtimeDuration:0.1}s)");
                         if (RoadRageBoostDirector.Instance != null)
                             RoadRageBoostDirector.Instance.AddBoost(40f, "AIRTIME STUNT");
                         if (RoadRageImpactShakeDirector.Instance != null)

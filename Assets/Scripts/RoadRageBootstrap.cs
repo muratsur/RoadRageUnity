@@ -328,10 +328,10 @@ namespace RoadRage.UnityRemake
 
 		private static string DayTimeLabel(DayTime t) => t switch
 		{
-			DayTime.Morning => "🌄 MORNING",
-			DayTime.Evening => "🌇 EVENING",
-			DayTime.Dusk => "🌆 DUSK",
-			_ => "☀️ MIDDAY",
+			DayTime.Morning => "MORNING",
+			DayTime.Evening => "EVENING",
+			DayTime.Dusk => "DUSK",
+			_ => "MIDDAY",
 		};
 
 		private static WeatherKind? ParseWeather(string value)
@@ -11271,7 +11271,7 @@ namespace RoadRage.UnityRemake
             {
                 if (i == lastPlaceIndex || Mathf.Abs(route.Places[i].Distance - u) > 40f) continue;
                 lastPlaceIndex = i;
-                GameState.Show($"📍 {route.Places[i].Name.ToUpperInvariant()}");
+                GameState.Show($"{route.Places[i].Name.ToUpperInvariant()}");
                 break;
             }
         }
@@ -15171,6 +15171,16 @@ namespace RoadRage.UnityRemake
             Debug.Log($"RR_TEST double applied={doubled} secondAttempt={doubledTwice} " +
                       $"paid={paid} expected={runCash} banked={GameState.LastRunCash} charges={GameState.DoubleCharges}");
 
+            var loopOk = GameState.RunOver && GameState.Cash > cashBefore
+                      && wheelOk && refusedWhenEmpty && reviveOk && furyOk && gemsOk && doubleOk && knockOk;
+
+            // Restore first, so the save check below writes the real profile to disk, never
+            // the test's inflated one.
+            GameState.RestoreSnapshot(savedProgress);
+            Debug.Log($"RR_TEST save restored cash={GameState.Cash} gems={GameState.Gems} " +
+                      $"spins={GameState.WheelSpins} furyXp={GameState.FuryXp} " +
+                      $"tokens={GameState.ReviveTokens} charges={GameState.DoubleCharges}");
+
             // Saves live in a file: a registry value migrates in once, a saved value survives a
             // reload from disk, and a deleted key stays deleted.
             const string probe = "RR_SELFTEST_PROBE";
@@ -15187,15 +15197,7 @@ namespace RoadRage.UnityRemake
                          && System.IO.File.Exists(SavePrefs.FilePath);
             Debug.Log($"RR_TEST save file={SavePrefs.FilePath} migrated={migrated} survived={survived} ok={saveOk}");
 
-            Debug.Log(GameState.RunOver && GameState.Cash > cashBefore
-                      && wheelOk && refusedWhenEmpty && reviveOk && furyOk && gemsOk && doubleOk && knockOk && saveOk
-                ? "RR_TEST RESULT PASS"
-                : "RR_TEST RESULT FAIL");
-
-            GameState.RestoreSnapshot(savedProgress);
-            Debug.Log($"RR_TEST save restored cash={GameState.Cash} gems={GameState.Gems} " +
-                      $"spins={GameState.WheelSpins} furyXp={GameState.FuryXp} " +
-                      $"tokens={GameState.ReviveTokens} charges={GameState.DoubleCharges}");
+            Debug.Log(loopOk && saveOk ? "RR_TEST RESULT PASS" : "RR_TEST RESULT FAIL");
 
             Application.Quit();
         }

@@ -97,7 +97,7 @@ namespace RoadRage.UnityRemake
                 // Revived after the clock ran out: a fresh stretch of time to use it.
                 timedOut = false;
                 timeLeft = ReviveBonus;
-                Show($"⏱ +{ReviveBonus:0}s  BACK ON THE CLOCK");
+                Show($"+{ReviveBonus:0}s  BACK ON THE CLOCK");
             }
 
             var u = route.Fold(car.RoadDistance);
@@ -113,7 +113,7 @@ namespace RoadRage.UnityRemake
             {
                 var gained = (GameState.Takedowns - lastTakedowns) * TakedownBonus;
                 timeLeft += gained;
-                Show($"⏱ +{gained:0}s TAKEDOWN");
+                Show($"+{gained:0}s TAKEDOWN");
             }
             lastTakedowns = GameState.Takedowns;
 
@@ -137,7 +137,7 @@ namespace RoadRage.UnityRemake
                 timeLeft = 0f;
                 timedOut = true;
                 GameState.RunEndReason = "TIME UP";
-                GameState.Show("⏱ TIME UP!");
+                GameState.Show("TIME UP!");
                 RoadRageHaptics.Heavy();
                 GameState.EndRun();
             }
@@ -204,7 +204,7 @@ namespace RoadRage.UnityRemake
                     record = $"{Clock(stageTime)}  (+{stageTime - best:0.0}s)";
                 }
             }
-            GameState.Award(500 + Mathf.RoundToInt(timeLeft) * 20, "✅ STAGE CLEAR");
+            GameState.Award(500 + Mathf.RoundToInt(timeLeft) * 20, "STAGE CLEAR");
 
             from = next;
             next = NextPlace(route, place.Distance, direction);
@@ -212,7 +212,7 @@ namespace RoadRage.UnityRemake
             timeLeft += added;
             stageStart = runClock;
             lastWarnSecond = -1;
-            Show($"📍 {place.Name.ToUpperInvariant()}   ⏱ +{added:0}s\n{record}");
+            Show($"{place.Name.ToUpperInvariant()} +{added:0}s\n{record}");
             RoadRageHaptics.Medium();
         }
 
@@ -236,8 +236,8 @@ namespace RoadRage.UnityRemake
             {
                 record = $"   BEST {best:0}";
             }
-            GameState.Award(points, "📸 SPEED TRAP");
-            Show($"📸 BLITZER  {speed:0} km/h  {new string('★', stars)}{new string('☆', 3 - stars)}\n+{points:N0}{record}");
+            GameState.Award(points, "SPEED TRAP");
+            Show($"BLITZER  {speed:0} km/h  {new string('*', stars)}{new string('·', 3 - stars)}\n+{points:N0}{record}");
             RoadRageHaptics.Light();
             if (RoadRageAudioBridge.Instance != null) RoadRageAudioBridge.Instance.PlayCameraShutter();
             // Photographed doing 140+ on a 100 road: the police have your plate.
@@ -283,7 +283,7 @@ namespace RoadRage.UnityRemake
             var pulse = urgent ? 0.6f + 0.4f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 6f)) : 1f;
             var colour = timerStyle.normal.textColor;
             timerStyle.normal.textColor = urgent ? new Color(1f, 0.3f, 0.25f, pulse) : new Color(1f, 0.92f, 0.55f);
-            GUI.Label(new Rect(Screen.width * 0.5f - 180f, 70f, 360f, 54f), $"⏱ {Clock(timeLeft)}", timerStyle);
+            GUI.Label(new Rect(Screen.width * 0.5f - 180f, 70f, 360f, 54f), $"{Clock(timeLeft)}", timerStyle);
             timerStyle.normal.textColor = colour;
 
             var place = route.Places[next];

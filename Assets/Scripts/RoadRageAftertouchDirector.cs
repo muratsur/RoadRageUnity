@@ -172,7 +172,7 @@ namespace RoadRage.UnityRemake
                 flameTrailFx.Play();
             }
 
-            GameState.Show("💥 AFTERTOUCH! STEER YOUR WRECK!");
+            GameState.Show("AFTERTOUCH! STEER YOUR WRECK!");
         }
 
         /// The steering forces were tuned under 0.22x slow motion, where the physics
@@ -301,7 +301,7 @@ namespace RoadRage.UnityRemake
                     GameState.AftertouchTakedowns++;
                     var damageAdded = Random.Range(12000, 32000);
                     GameState.PileupDamage += damageAdded;
-                    GameState.Award(450, "💥 CRASHBREAKER PILEUP");
+                    GameState.Award(450, "CRASHBREAKER PILEUP");
                 }
             }
 
@@ -312,7 +312,7 @@ namespace RoadRage.UnityRemake
                 playerRb.AddTorque(Random.insideUnitSphere * 35f * playerRb.mass, ForceMode.Impulse);
             }
 
-            GameState.Show($"🔥 CRASHBREAKER! {vehiclesBlown} CARS DETONATED!");
+            GameState.Show($"CRASHBREAKER! {vehiclesBlown} CARS DETONATED!");
         }
 
         private void DetectTrafficPileupCollisions()
@@ -343,7 +343,7 @@ namespace RoadRage.UnityRemake
                     GameState.AftertouchTakedowns++;
                     var damageAdded = Random.Range(8500, 24000);
                     GameState.PileupDamage += damageAdded;
-                    GameState.Award(350, "💥 AFTERTOUCH TAKEDOWN");
+                    GameState.Award(350, "AFTERTOUCH TAKEDOWN");
                     
                     if (RoadRageAudioBridge.Instance != null)
                         RoadRageAudioBridge.Instance.PlayCrash(1.1f);

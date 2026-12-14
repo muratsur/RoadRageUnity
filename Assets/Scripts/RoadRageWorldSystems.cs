@@ -462,7 +462,7 @@ namespace RoadRage.UnityRemake
                 RoadRageImpactShakeDirector.Instance.TriggerHeavyCrashShake(1.0f);
             }
 
-            GameState.Award(4000, "💥 TANKER MASSIVE EXPLOSION!");
+            GameState.Award(4000, "TANKER MASSIVE EXPLOSION!");
             if (RoadRageBoostDirector.Instance != null)
             {
                 RoadRageBoostDirector.Instance.AddBoost(100f, "TANKER CHAIN REACTION");
@@ -479,7 +479,7 @@ namespace RoadRage.UnityRemake
                     var cop = police[i];
                     if (cop == null) continue;
                     if (Mathf.Abs(cop.RoadDistance - RoadDistance) > 30f) continue;
-                    GameState.Show("🚨 TANKER TOOK A CRUISER!");
+                    GameState.Show("TANKER TOOK A CRUISER!");
                     cop.WreckCop();
                 }
             }
@@ -494,7 +494,7 @@ namespace RoadRage.UnityRemake
                     if (d < 28f)
                     {
                         other.Crash(Random.Range(-1.5f, 1.5f), 140f);
-                        GameState.Award(1500, "💥 TANKER BLAST WIPEOUT!");
+                        GameState.Award(1500, "TANKER BLAST WIPEOUT!");
                         GameState.Takedowns++;
                     }
                 }
@@ -1772,7 +1772,7 @@ namespace RoadRage.UnityRemake
                 if (traffic.Role == VehicleRole.CarHauler && longitudinal > 0.4f && Mathf.Abs(lateral) < 1.4f && driver.SpeedKph > 35f)
                 {
                     driver.LaunchAirtime(17.5f);
-                    GameState.Award(2000, "🚀 CAR HAULER MEGA-JUMP!");
+                    GameState.Award(2000, "CAR HAULER MEGA-JUMP!");
                     if (RoadRageAudioBridge.Instance != null)
                     {
                         RoadRageAudioBridge.Instance.PlayTurboFlutter();

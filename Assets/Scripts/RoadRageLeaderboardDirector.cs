@@ -109,7 +109,7 @@ namespace RoadRage.UnityRemake
                 {
                     if (result.Success)
                     {
-                        StatusMessage = result.Value.WasNewBest ? "🔥 NEW PERSONAL BEST!" : "Score submitted!";
+                        StatusMessage = result.Value.WasNewBest ? "NEW PERSONAL BEST!" : "Score submitted!";
                         FetchOnlineScores();
                     }
                     else
