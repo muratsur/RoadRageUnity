@@ -15331,6 +15331,12 @@ namespace RoadRage.UnityRemake
         private float sampledTime;
         private int warmupFrames;
 
+        private static readonly float ShotEvery =
+            float.TryParse(RoadRageBootstrap.CommandLineValue("-shotevery="), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var every) ? every : 0f;
+        private float nextBurst;
+        private int burstIndex;
+
         private static float CaptureAfterSeconds =>
             float.TryParse(RoadRageBootstrap.CommandLineValue("-runsec="), out var seconds) ? seconds : 3f;
 
@@ -15370,6 +15376,18 @@ namespace RoadRage.UnityRemake
             {
                 sampledFrames++;
                 sampledTime += Time.unscaledDeltaTime;
+            }
+
+            // -shotevery=<s>: also save numbered frames on the way, so a staged action moment
+            // (takedown, nitro, police) can be picked rather than hoped for at one instant.
+            if (ShotEvery > 0f && warmupFrames > 240 && elapsed < CaptureAfterSeconds && elapsed >= nextBurst)
+            {
+                var frame = System.IO.Path.ChangeExtension(outputPath, null) + $"_{burstIndex:00}.png";
+                ScreenCapture.CaptureScreenshot(frame);
+                Debug.Log($"RR_BURST {burstIndex:00} t={elapsed:0.0} score={GameState.Score} takedowns={GameState.Takedowns} " +
+                          $"heat={(RoadRagePolicePursuitDirector.Instance != null ? RoadRagePolicePursuitDirector.Instance.HeatLevel : 0)}");
+                burstIndex++;
+                nextBurst = elapsed + ShotEvery;
             }
 
             if (!captured && warmupFrames > 240 && elapsed > CaptureAfterSeconds)
