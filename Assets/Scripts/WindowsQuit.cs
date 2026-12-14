@@ -21,7 +21,7 @@ namespace RoadRage.UnityRemake
 
         public static void EndNow()
         {
-            UnityEngine.PlayerPrefs.Save();
+            SavePrefs.Save();
             TerminateProcess(GetCurrentProcess(), 0);
         }
 #else

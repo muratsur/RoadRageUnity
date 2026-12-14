@@ -72,13 +72,13 @@ namespace RoadRage.UnityRemake
         public static int Score;
         public static int HighScore
         {
-            get => PlayerPrefs.GetInt("RR_HIGHSCORE", 125000);
+            get => SavePrefs.GetInt("RR_HIGHSCORE", 125000);
             set
             {
-                if (value > PlayerPrefs.GetInt("RR_HIGHSCORE", 125000))
+                if (value > SavePrefs.GetInt("RR_HIGHSCORE", 125000))
                 {
-                    PlayerPrefs.SetInt("RR_HIGHSCORE", value);
-                    PlayerPrefs.Save();
+                    SavePrefs.SetInt("RR_HIGHSCORE", value);
+                    SavePrefs.Save();
                 }
             }
         }
@@ -586,11 +586,11 @@ namespace RoadRage.UnityRemake
 
         public static void SaveWheel()
         {
-            PlayerPrefs.SetInt("rr_wheel_spins", WheelSpins);
-            PlayerPrefs.SetInt("rr_wheel_paid", WheelPaidToday);
-            PlayerPrefs.SetString("rr_wheel_day", WheelDay);
-            PlayerPrefs.SetInt("rr_double_charges", DoubleCharges);
-            PlayerPrefs.Save();
+            SavePrefs.SetInt("rr_wheel_spins", WheelSpins);
+            SavePrefs.SetInt("rr_wheel_paid", WheelPaidToday);
+            SavePrefs.SetString("rr_wheel_day", WheelDay);
+            SavePrefs.SetInt("rr_double_charges", DoubleCharges);
+            SavePrefs.Save();
         }
 
         // ---------------------------------------------------------------- gems
@@ -673,9 +673,9 @@ namespace RoadRage.UnityRemake
 
         public static void SaveGems()
         {
-            PlayerPrefs.SetInt("rr_gems", Gems);
-            PlayerPrefs.SetString("rr_gems_daily_day", GemsDailyDay);
-            PlayerPrefs.Save();
+            SavePrefs.SetInt("rr_gems", Gems);
+            SavePrefs.SetString("rr_gems_daily_day", GemsDailyDay);
+            SavePrefs.Save();
         }
 
         // ------------------------------------------------------------- fury pass
@@ -711,7 +711,7 @@ namespace RoadRage.UnityRemake
             get
             {
                 if (furyEpochCache.HasValue) return furyEpochCache.Value;
-                var raw = PlayerPrefs.GetString("rr_fury_epoch", string.Empty);
+                var raw = SavePrefs.GetString("rr_fury_epoch", string.Empty);
                 var epoch = DateTime.TryParseExact(raw, "yyyyMMdd", CultureInfo.InvariantCulture,
                     DateTimeStyles.None, out var parsed) ? parsed.Date : DefaultFurySeasonEpoch;
                 furyEpochCache = epoch;
@@ -720,21 +720,21 @@ namespace RoadRage.UnityRemake
         }
 
         public static bool FurySeasonEpochOverridden =>
-            PlayerPrefs.GetString("rr_fury_epoch", string.Empty).Length > 0;
+            SavePrefs.GetString("rr_fury_epoch", string.Empty).Length > 0;
 
         /// Repoints the season clock. The season index moves, so the next RollFurySeason
         /// wipes the track - which is the point: it is a new season.
         public static void SetFurySeasonEpoch(DateTime epoch)
         {
-            PlayerPrefs.SetString("rr_fury_epoch", epoch.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
-            PlayerPrefs.Save();
+            SavePrefs.SetString("rr_fury_epoch", epoch.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+            SavePrefs.Save();
             furyEpochCache = null;
         }
 
         public static void ClearFurySeasonEpoch()
         {
-            PlayerPrefs.DeleteKey("rr_fury_epoch");
-            PlayerPrefs.Save();
+            SavePrefs.DeleteKey("rr_fury_epoch");
+            SavePrefs.Save();
             furyEpochCache = null;
         }
 
@@ -1000,13 +1000,13 @@ namespace RoadRage.UnityRemake
 
         public static void SaveFury()
         {
-            PlayerPrefs.SetInt("rr_fury_season", FurySeason);
-            PlayerPrefs.SetInt("rr_fury_xp", FuryXp);
-            PlayerPrefs.SetInt("rr_fury_pro", FuryPro ? 1 : 0);
-            PlayerPrefs.SetInt("rr_revive_tokens", ReviveTokens);
-            PlayerPrefs.SetString("rr_fury_free", FlagsToString(FuryFreeClaimed));
-            PlayerPrefs.SetString("rr_fury_pro_claimed", FlagsToString(FuryProClaimed));
-            PlayerPrefs.Save();
+            SavePrefs.SetInt("rr_fury_season", FurySeason);
+            SavePrefs.SetInt("rr_fury_xp", FuryXp);
+            SavePrefs.SetInt("rr_fury_pro", FuryPro ? 1 : 0);
+            SavePrefs.SetInt("rr_revive_tokens", ReviveTokens);
+            SavePrefs.SetString("rr_fury_free", FlagsToString(FuryFreeClaimed));
+            SavePrefs.SetString("rr_fury_pro_claimed", FlagsToString(FuryProClaimed));
+            SavePrefs.Save();
         }
 
         private static string FlagsToString(List<bool> flags) =>
@@ -1054,13 +1054,13 @@ namespace RoadRage.UnityRemake
         /// reset state without needing a domain reload.
         public static void ResetProfile(bool keepHighScore = true)
         {
-            var best = PlayerPrefs.GetInt("RR_HIGHSCORE", 125000);
+            var best = SavePrefs.GetInt("RR_HIGHSCORE", 125000);
 
-            foreach (var key in ProfileKeys) PlayerPrefs.DeleteKey(key);
-            foreach (var key in Daily.Keys.ToList()) PlayerPrefs.DeleteKey($"rr_daily_{key}");
-            if (keepHighScore) PlayerPrefs.SetInt("RR_HIGHSCORE", best);
-            else PlayerPrefs.DeleteKey("RR_HIGHSCORE");
-            PlayerPrefs.Save();
+            foreach (var key in ProfileKeys) SavePrefs.DeleteKey(key);
+            foreach (var key in Daily.Keys.ToList()) SavePrefs.DeleteKey($"rr_daily_{key}");
+            if (keepHighScore) SavePrefs.SetInt("RR_HIGHSCORE", best);
+            else SavePrefs.DeleteKey("RR_HIGHSCORE");
+            SavePrefs.Save();
 
             // In-memory state that Load does not itself clear.
             OwnedCars = new List<int> { 0 };
@@ -1158,7 +1158,7 @@ namespace RoadRage.UnityRemake
             FuryProClaimed = new List<bool>(FuryProClaimed),
             Gems = Gems,
             GemsDailyDay = GemsDailyDay,
-            HighScore = PlayerPrefs.GetInt("RR_HIGHSCORE", 125000),
+            HighScore = SavePrefs.GetInt("RR_HIGHSCORE", 125000),
         };
 
         public static void RestoreSnapshot(SaveSnapshot snap)
@@ -1196,7 +1196,7 @@ namespace RoadRage.UnityRemake
 
             // Written straight to the key: the HighScore setter only ever raises, so it
             // cannot put back a value the test pushed up.
-            PlayerPrefs.SetInt("RR_HIGHSCORE", snap.HighScore);
+            SavePrefs.SetInt("RR_HIGHSCORE", snap.HighScore);
 
             Save();
             SaveMissions();
@@ -1208,27 +1208,27 @@ namespace RoadRage.UnityRemake
         // ------------------------------------------------------------ persistence
         public static void Save()
         {
-            PlayerPrefs.SetInt("rr_cash", Cash);
-            PlayerPrefs.SetInt("rr_up_engine", UpgradeEngine);
-            PlayerPrefs.SetInt("rr_up_armor", UpgradeArmour);
-            PlayerPrefs.SetInt("rr_up_boost", UpgradeBoost);
-            PlayerPrefs.SetInt("rr_tune_tires", TuningTires);
-            PlayerPrefs.SetInt("rr_tune_induct", TuningInduction);
-            PlayerPrefs.SetInt("rr_tune_rambar", TuningRamBar);
-            PlayerPrefs.SetString("rr_owned_cars", string.Join(",", OwnedCars));
-            PlayerPrefs.SetInt("rr_selected_car", SelectedCar);
-            PlayerPrefs.Save();
+            SavePrefs.SetInt("rr_cash", Cash);
+            SavePrefs.SetInt("rr_up_engine", UpgradeEngine);
+            SavePrefs.SetInt("rr_up_armor", UpgradeArmour);
+            SavePrefs.SetInt("rr_up_boost", UpgradeBoost);
+            SavePrefs.SetInt("rr_tune_tires", TuningTires);
+            SavePrefs.SetInt("rr_tune_induct", TuningInduction);
+            SavePrefs.SetInt("rr_tune_rambar", TuningRamBar);
+            SavePrefs.SetString("rr_owned_cars", string.Join(",", OwnedCars));
+            SavePrefs.SetInt("rr_selected_car", SelectedCar);
+            SavePrefs.Save();
         }
 
         public static void SaveMissions()
         {
-            PlayerPrefs.SetString("rr_mission_day", MissionDay);
-            PlayerPrefs.SetString("rr_mission_ids", string.Join(",", MissionIds));
-            PlayerPrefs.SetString("rr_mission_claimed", string.Join(",", MissionClaimed.Select(c => c ? "1" : "0")));
-            PlayerPrefs.SetInt("rr_login_streak", LoginStreak);
-            PlayerPrefs.SetInt("rr_login_reward", LastLoginReward);
-            foreach (var pair in Daily) PlayerPrefs.SetFloat($"rr_daily_{pair.Key}", pair.Value);
-            PlayerPrefs.Save();
+            SavePrefs.SetString("rr_mission_day", MissionDay);
+            SavePrefs.SetString("rr_mission_ids", string.Join(",", MissionIds));
+            SavePrefs.SetString("rr_mission_claimed", string.Join(",", MissionClaimed.Select(c => c ? "1" : "0")));
+            SavePrefs.SetInt("rr_login_streak", LoginStreak);
+            SavePrefs.SetInt("rr_login_reward", LastLoginReward);
+            foreach (var pair in Daily) SavePrefs.SetFloat($"rr_daily_{pair.Key}", pair.Value);
+            SavePrefs.Save();
         }
 
         /// Persist mid-run daily progress. BumpDaily only updates memory (per-hit disk
@@ -1239,20 +1239,20 @@ namespace RoadRage.UnityRemake
 
         public static void Load()
         {
-            Cash = PlayerPrefs.GetInt("rr_cash", 0);
-            UpgradeEngine = PlayerPrefs.GetInt("rr_up_engine", 0);
-            UpgradeArmour = PlayerPrefs.GetInt("rr_up_armor", 0);
-            UpgradeBoost = PlayerPrefs.GetInt("rr_up_boost", 0);
-            TuningTires = PlayerPrefs.GetInt("rr_tune_tires", 0);
-            TuningInduction = PlayerPrefs.GetInt("rr_tune_induct", 0);
-            TuningRamBar = PlayerPrefs.GetInt("rr_tune_rambar", 0);
-            OwnedCars = ParseInts(PlayerPrefs.GetString("rr_owned_cars", "0"));
+            Cash = SavePrefs.GetInt("rr_cash", 0);
+            UpgradeEngine = SavePrefs.GetInt("rr_up_engine", 0);
+            UpgradeArmour = SavePrefs.GetInt("rr_up_armor", 0);
+            UpgradeBoost = SavePrefs.GetInt("rr_up_boost", 0);
+            TuningTires = SavePrefs.GetInt("rr_tune_tires", 0);
+            TuningInduction = SavePrefs.GetInt("rr_tune_induct", 0);
+            TuningRamBar = SavePrefs.GetInt("rr_tune_rambar", 0);
+            OwnedCars = ParseInts(SavePrefs.GetString("rr_owned_cars", "0"));
             if (OwnedCars.Count == 0) OwnedCars.Add(0);
-            SelectedCar = PlayerPrefs.GetInt("rr_selected_car", 0);
+            SelectedCar = SavePrefs.GetInt("rr_selected_car", 0);
 
-            MissionDay = PlayerPrefs.GetString("rr_mission_day", string.Empty);
-            var savedMissionIds = ParseInts(PlayerPrefs.GetString("rr_mission_ids", string.Empty));
-            var savedMissionClaimed = PlayerPrefs.GetString("rr_mission_claimed", string.Empty)
+            MissionDay = SavePrefs.GetString("rr_mission_day", string.Empty);
+            var savedMissionIds = ParseInts(SavePrefs.GetString("rr_mission_ids", string.Empty));
+            var savedMissionClaimed = SavePrefs.GetString("rr_mission_claimed", string.Empty)
                 .Split(',', StringSplitOptions.RemoveEmptyEntries).Select(c => c == "1").ToList();
             // Drop any saved mission whose id no longer indexes into MissionPool: the pool
             // can shrink between builds, and MissionProgress/MissionDone/ClaimMission index
@@ -1267,32 +1267,32 @@ namespace RoadRage.UnityRemake
                 MissionIds.Add(savedMissionIds[i]);
                 MissionClaimed.Add(i < savedMissionClaimed.Count && savedMissionClaimed[i]);
             }
-            LoginStreak = PlayerPrefs.GetInt("rr_login_streak", 0);
-            LastLoginReward = PlayerPrefs.GetInt("rr_login_reward", 0);
-            foreach (var key in Daily.Keys.ToList()) Daily[key] = PlayerPrefs.GetFloat($"rr_daily_{key}", 0f);
+            LoginStreak = SavePrefs.GetInt("rr_login_streak", 0);
+            LastLoginReward = SavePrefs.GetInt("rr_login_reward", 0);
+            foreach (var key in Daily.Keys.ToList()) Daily[key] = SavePrefs.GetFloat($"rr_daily_{key}", 0f);
 
-            WheelSpins = PlayerPrefs.GetInt("rr_wheel_spins", 0);
-            WheelPaidToday = PlayerPrefs.GetInt("rr_wheel_paid", 0);
-            WheelDay = PlayerPrefs.GetString("rr_wheel_day", string.Empty);
-            DoubleCharges = PlayerPrefs.GetInt("rr_double_charges", 0);
+            WheelSpins = SavePrefs.GetInt("rr_wheel_spins", 0);
+            WheelPaidToday = SavePrefs.GetInt("rr_wheel_paid", 0);
+            WheelDay = SavePrefs.GetString("rr_wheel_day", string.Empty);
+            DoubleCharges = SavePrefs.GetInt("rr_double_charges", 0);
 
             furyEpochCache = null;
 
-            Gems = PlayerPrefs.GetInt("rr_gems", 0);
-            GemsDailyDay = PlayerPrefs.GetString("rr_gems_daily_day", string.Empty);
+            Gems = SavePrefs.GetInt("rr_gems", 0);
+            GemsDailyDay = SavePrefs.GetString("rr_gems_daily_day", string.Empty);
 
-            FurySeason = PlayerPrefs.GetInt("rr_fury_season", -1);
-            FuryXp = PlayerPrefs.GetInt("rr_fury_xp", 0);
-            FuryPro = PlayerPrefs.GetInt("rr_fury_pro", 0) == 1;
-            ReviveTokens = PlayerPrefs.GetInt("rr_revive_tokens", 0);
-            FuryFreeClaimed = ParseFuryFlags(PlayerPrefs.GetString("rr_fury_free", string.Empty));
-            FuryProClaimed = ParseFuryFlags(PlayerPrefs.GetString("rr_fury_pro_claimed", string.Empty));
-            if (PlayerPrefs.GetInt("rr_wheel_seeded", 0) == 0)
+            FurySeason = SavePrefs.GetInt("rr_fury_season", -1);
+            FuryXp = SavePrefs.GetInt("rr_fury_xp", 0);
+            FuryPro = SavePrefs.GetInt("rr_fury_pro", 0) == 1;
+            ReviveTokens = SavePrefs.GetInt("rr_revive_tokens", 0);
+            FuryFreeClaimed = ParseFuryFlags(SavePrefs.GetString("rr_fury_free", string.Empty));
+            FuryProClaimed = ParseFuryFlags(SavePrefs.GetString("rr_fury_pro_claimed", string.Empty));
+            if (SavePrefs.GetInt("rr_wheel_seeded", 0) == 0)
             {
                 // First launch seeds one x2 charge, so a new player meets the doubler on
                 // the crash screen before the wheel has had a chance to pay one out.
                 // The spin itself is not seeded here - RollWheelDay grants day one's.
-                PlayerPrefs.SetInt("rr_wheel_seeded", 1);
+                SavePrefs.SetInt("rr_wheel_seeded", 1);
                 DoubleCharges += 1;
                 SaveWheel();
             }

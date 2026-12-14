@@ -1513,14 +1513,14 @@ namespace RoadRage.UnityRemake
         // Persisted like music and haptics, so a player's choices survive a relaunch.
         private static bool sfxEnabled
         {
-            get => PlayerPrefs.GetInt("RR_SFX", 1) == 1;
-            set { PlayerPrefs.SetInt("RR_SFX", value ? 1 : 0); PlayerPrefs.Save(); AudioListener.volume = value ? 1f : 0f; }
+            get => SavePrefs.GetInt("RR_SFX", 1) == 1;
+            set { SavePrefs.SetInt("RR_SFX", value ? 1 : 0); SavePrefs.Save(); AudioListener.volume = value ? 1f : 0f; }
         }
         // Hidden by default in release players; developers still see it.
         private static bool showFps
         {
-            get => PlayerPrefs.GetInt("RR_SHOW_FPS", Debug.isDebugBuild ? 1 : 0) == 1;
-            set { PlayerPrefs.SetInt("RR_SHOW_FPS", value ? 1 : 0); PlayerPrefs.Save(); }
+            get => SavePrefs.GetInt("RR_SHOW_FPS", Debug.isDebugBuild ? 1 : 0) == 1;
+            set { SavePrefs.SetInt("RR_SHOW_FPS", value ? 1 : 0); SavePrefs.Save(); }
         }
 
         private void DrawLandingScreen()
@@ -2177,14 +2177,17 @@ namespace RoadRage.UnityRemake
             }
             rowY += rowH + 8f;
 
-            // Haptics Toggle
-            if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH),
-                    $"HAPTICS: {(RoadRageHaptics.Enabled ? "ON" : "OFF")}", btnS))
+            // Haptics Toggle (phones only: a desktop has nothing to vibrate)
+            if (Application.isMobilePlatform)
             {
-                RoadRageHaptics.Enabled = !RoadRageHaptics.Enabled;
-                if (RoadRageHaptics.Enabled) RoadRageHaptics.Medium();
+                if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH),
+                        $"HAPTICS: {(RoadRageHaptics.Enabled ? "ON" : "OFF")}", btnS))
+                {
+                    RoadRageHaptics.Enabled = !RoadRageHaptics.Enabled;
+                    if (RoadRageHaptics.Enabled) RoadRageHaptics.Medium();
+                }
+                rowY += rowH + 8f;
             }
-            rowY += rowH + 8f;
 
             // Music Toggle
             if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH),
@@ -2213,10 +2216,28 @@ namespace RoadRage.UnityRemake
             if (!Application.isMobilePlatform)
             {
                 var full = Screen.fullScreenMode != FullScreenMode.Windowed;
-                if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"DISPLAY: {(full ? "FULLSCREEN" : "WINDOWED")}", btnS))
+                var halfW = (modalW - 48f) * 0.5f;
+                if (GUI.Button(new Rect(modalX + 20f, rowY, halfW, rowH), full ? "FULLSCREEN" : "WINDOWED", btnS))
                 {
-                    // Unity persists the chosen mode itself between launches.
+                    // Unity persists the chosen mode and size itself between launches.
                     Screen.fullScreenMode = full ? FullScreenMode.Windowed : FullScreenMode.FullScreenWindow;
+                }
+                if (GUI.Button(new Rect(modalX + 28f + halfW, rowY, halfW, rowH), $"{Screen.width} x {Screen.height}", btnS))
+                {
+                    var next = NextResolution(Screen.width, Screen.height);
+                    Screen.SetResolution(next.x, next.y, Screen.fullScreenMode);
+                }
+                rowY += rowH + 8f;
+
+                // Graphics: the render pipeline is chosen before the world is built, so a
+                // change takes effect on the next launch.
+                var chosen = SavePrefs.GetString(QualityPipeline.PlayerPrefKey, QualityPipeline.TierName);
+                var label = GraphicsLabel(chosen) + (chosen != QualityPipeline.TierName ? " (ON RESTART)" : "");
+                if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"GRAPHICS: {label}", btnS))
+                {
+                    var cycle = chosen == "full" ? "balanced" : chosen == "balanced" ? "mobile" : "full";
+                    SavePrefs.SetString(QualityPipeline.PlayerPrefKey, cycle);
+                    SavePrefs.Save();
                 }
                 rowY += rowH + 8f;
             }
@@ -2239,6 +2260,25 @@ namespace RoadRage.UnityRemake
             {
                 Application.Quit();
             }
+        }
+
+        private static string GraphicsLabel(string tier) =>
+            tier == "full" ? "HIGH" : tier == "balanced" ? "MEDIUM" : "LOW";
+
+        /// The next larger size the monitor supports, wrapping to the smallest.
+        private static Vector2Int NextResolution(int width, int height)
+        {
+            var sizes = new List<Vector2Int>();
+            foreach (var r in Screen.resolutions)
+            {
+                var size = new Vector2Int(r.width, r.height);
+                if (!sizes.Contains(size)) sizes.Add(size);
+            }
+            if (sizes.Count == 0) return new Vector2Int(width, height);
+            sizes.Sort((a, b) => (a.x * a.y).CompareTo(b.x * b.y));
+            foreach (var size in sizes)
+                if (size.x * size.y > width * height) return size;
+            return sizes[0];
         }
 
         private bool creditsOpen;

@@ -192,11 +192,11 @@ namespace RoadRage.UnityRemake
             if (from >= 0)
             {
                 var key = $"RR_STAGE_{from}_{next}";
-                var best = PlayerPrefs.GetFloat(key, 0f);
+                var best = SavePrefs.GetFloat(key, 0f);
                 if (best <= 0f || stageTime < best)
                 {
-                    PlayerPrefs.SetFloat(key, stageTime);
-                    PlayerPrefs.Save();
+                    SavePrefs.SetFloat(key, stageTime);
+                    SavePrefs.Save();
                     record = best > 0f ? $"NEW RECORD {Clock(stageTime)} (-{best - stageTime:0.0}s)" : $"RECORD SET {Clock(stageTime)}";
                 }
                 else
@@ -224,12 +224,12 @@ namespace RoadRage.UnityRemake
             var stars = speed >= 180f ? 3 : speed >= 150f ? 2 : speed >= 120f ? 1 : 0;
             var points = Mathf.RoundToInt(speed * 8f) * (1 + stars);
             var key = $"RR_BLITZ_{index}";
-            var best = PlayerPrefs.GetFloat(key, 0f);
+            var best = SavePrefs.GetFloat(key, 0f);
             var record = string.Empty;
             if (speed > best)
             {
-                PlayerPrefs.SetFloat(key, speed);
-                PlayerPrefs.Save();
+                SavePrefs.SetFloat(key, speed);
+                SavePrefs.Save();
                 record = best > 0f ? "   NEW BEST!" : string.Empty;
             }
             else
@@ -288,7 +288,7 @@ namespace RoadRage.UnityRemake
 
             var place = route.Places[next];
             var toGo = Mathf.Abs(place.Distance - route.Fold(car != null ? car.RoadDistance : 0f)) / 1000f;
-            var best = from >= 0 ? PlayerPrefs.GetFloat($"RR_STAGE_{from}_{next}", 0f) : 0f;
+            var best = from >= 0 ? SavePrefs.GetFloat($"RR_STAGE_{from}_{next}", 0f) : 0f;
             var line = $"NEXT  {place.Name.ToUpperInvariant()}  {toGo:0.0} km" + (best > 0f ? $"   •   BEST {Clock(best)}" : string.Empty);
             GUI.Label(new Rect(Screen.width * 0.5f - 300f, 122f, 600f, 28f), line, lineStyle);
 

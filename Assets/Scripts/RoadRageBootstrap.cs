@@ -138,8 +138,13 @@ namespace RoadRage.UnityRemake
                 && UnityEditor.EditorPrefs.HasKey(TierPrefKey))
                 tierNameOverride = UnityEditor.EditorPrefs.GetString(TierPrefKey);
 #endif
-            return tierNameOverride ?? RoadRageBootstrap.CommandLineValue("-quality=");
+            return tierNameOverride ?? RoadRageBootstrap.CommandLineValue("-quality=")
+                ?? (Application.isMobilePlatform ? null : SavePrefs.GetString(PlayerPrefKey, null));
         }
+
+        /// The player's choice from Settings > Graphics (desktop). Read before the scene
+        /// loads, so a change applies on the next launch.
+        public const string PlayerPrefKey = "RR_QUALITY";
 
         private static int? ParseTier(string value) => value?.Trim().ToLowerInvariant() switch
         {
@@ -621,7 +626,7 @@ namespace RoadRage.UnityRemake
             var requested = CommandLineValue("-biome=");
             if (string.IsNullOrEmpty(requested))
             {
-                var saved = PlayerPrefs.GetString("ROAD_RAGE_BIOME", "");
+                var saved = SavePrefs.GetString("ROAD_RAGE_BIOME", "");
                 // A biome saved before it left the picker starts Greenwood instead.
                 if (!string.IsNullOrEmpty(saved) &&
                     System.Array.IndexOf(ActiveBiomes, System.Array.IndexOf(Biomes, saved)) >= 0)
@@ -687,8 +692,8 @@ namespace RoadRage.UnityRemake
             Debug.Log($"[BIOME] Reloading biome to: {nextBiome}");
             requestedBiome = nextBiome;
             biomeName = nextBiome;
-            PlayerPrefs.SetString("ROAD_RAGE_BIOME", nextBiome);
-            PlayerPrefs.Save();
+            SavePrefs.SetString("ROAD_RAGE_BIOME", nextBiome);
+            SavePrefs.Save();
 
             // 1. Destroy all active streamed chunks immediately hiding them
             foreach (var pair in liveChunks)
@@ -15166,8 +15171,24 @@ namespace RoadRage.UnityRemake
             Debug.Log($"RR_TEST double applied={doubled} secondAttempt={doubledTwice} " +
                       $"paid={paid} expected={runCash} banked={GameState.LastRunCash} charges={GameState.DoubleCharges}");
 
+            // Saves live in a file: a registry value migrates in once, a saved value survives a
+            // reload from disk, and a deleted key stays deleted.
+            const string probe = "RR_SELFTEST_PROBE";
+            PlayerPrefs.SetInt(probe, 7);
+            var migrated = SavePrefs.GetInt(probe, -1) == 7;
+            SavePrefs.SetInt(probe, 9);
+            SavePrefs.Save();
+            SavePrefs.ReloadFromDisk();
+            var survived = SavePrefs.GetInt(probe, -1) == 9;
+            SavePrefs.DeleteKey(probe);
+            SavePrefs.Save();
+            SavePrefs.ReloadFromDisk();
+            var saveOk = migrated && survived && SavePrefs.GetInt(probe, -1) == -1 && !PlayerPrefs.HasKey(probe)
+                         && System.IO.File.Exists(SavePrefs.FilePath);
+            Debug.Log($"RR_TEST save file={SavePrefs.FilePath} migrated={migrated} survived={survived} ok={saveOk}");
+
             Debug.Log(GameState.RunOver && GameState.Cash > cashBefore
-                      && wheelOk && refusedWhenEmpty && reviveOk && furyOk && gemsOk && doubleOk && knockOk
+                      && wheelOk && refusedWhenEmpty && reviveOk && furyOk && gemsOk && doubleOk && knockOk && saveOk
                 ? "RR_TEST RESULT PASS"
                 : "RR_TEST RESULT FAIL");
 
