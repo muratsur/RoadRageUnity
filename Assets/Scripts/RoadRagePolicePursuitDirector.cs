@@ -104,7 +104,7 @@ namespace RoadRage.UnityRemake
             {
                 HeatLevel++;
                 HeatProgress = 0f;
-                GameState.Show($"🚨 HEAT LEVEL INCREASED: LEVEL {HeatLevel}!");
+                GameState.Show($"HEAT LEVEL INCREASED: LEVEL {HeatLevel}!");
                 if (RoadRageAudioBridge.Instance != null)
                 {
                     RoadRageAudioBridge.Instance.PlayTakedownStinger();
@@ -253,13 +253,13 @@ namespace RoadRage.UnityRemake
             var payout = Mathf.RoundToInt(PursuitBounty * endurance);
             if (escaped)
             {
-                GameState.Award(payout, $"🚔 LOST THEM  +{payout}");
+                GameState.Award(payout, $"LOST THEM  +{payout}");
                 if (RoadRageBoostDirector.Instance != null)
                     RoadRageBoostDirector.Instance.AddBoost(60f, "CLEAN GETAWAY");
             }
             else
             {
-                GameState.Show($"🚨 BUSTED  -{payout}");
+                GameState.Show($"BUSTED  -{payout}");
                 GameState.Score = Mathf.Max(0, GameState.Score - payout);
                 GameState.ApplyDamage(22f);
                 GameState.Combo = 0;
@@ -369,7 +369,7 @@ namespace RoadRage.UnityRemake
             {
                 Distance = targetDist, Lane = lane, HalfWidth = stripHalf, Root = root, Spent = false
             });
-            GameState.Show(side > 0f ? "⚠️ SPIKES RIGHT - GO LEFT!" : "⚠️ SPIKES LEFT - GO RIGHT!");
+            GameState.Show(side > 0f ? "SPIKES RIGHT - GO LEFT!" : "SPIKES LEFT - GO RIGHT!");
         }
 
         private void UpdateSpikeStrips()
@@ -397,7 +397,7 @@ namespace RoadRage.UnityRemake
                 // keeping you ahead, which is what makes the next few seconds matter.
                 playerController.SpeedKph *= 0.45f;
                 GameState.ApplyDamage(12f);
-                GameState.Show("💥 SPIKED! TYRES SHREDDED");
+                GameState.Show("SPIKED! TYRES SHREDDED");
                 if (RoadRageAudioBridge.Instance != null) RoadRageAudioBridge.Instance.PlayCrash(0.7f);
                 if (RoadRageImpactShakeDirector.Instance != null)
                     RoadRageImpactShakeDirector.Instance.TriggerMediumShake(0.8f);
@@ -445,14 +445,14 @@ namespace RoadRage.UnityRemake
             }
 
             activeRoadblocks.Add(root);
-            GameState.Show("⚠️ POLICE ROADBLOCK AHEAD! FIND THE GAP!");
+            GameState.Show("POLICE ROADBLOCK AHEAD! FIND THE GAP!");
         }
 
         public void NotifyPoliceDestroyed(PoliceVehicleController cop)
         {
             activePolice.Remove(cop);
             var value = 750 + HeatLevel * 250;
-            GameState.Award(value, "🚨 COP TAKEDOWN!");
+            GameState.Award(value, "COP TAKEDOWN!");
             // Wrecking a cruiser should pay into the pursuit it belongs to and feed the
             // boost that made it possible - that loop of risk paying for more speed is
             // the whole reason to take one on rather than simply outrun it.
@@ -631,7 +631,7 @@ namespace RoadRage.UnityRemake
                 var closing = Mathf.Abs(SpeedKph - car.SpeedKph);
                 if (car.IsWreck || closing > 40f)
                 {
-                    GameState.Show("🚨 CRUISER WIPED OUT!");
+                    GameState.Show("CRUISER WIPED OUT!");
                     if (!car.IsWreck) car.Crash(acrossRoad, SpeedKph);
                     WreckCop();
                     return;
@@ -1306,7 +1306,7 @@ namespace RoadRage.UnityRemake
                 SpeedKph = Mathf.Max(30f, SpeedKph - 15f);
 
                 GameState.ApplyDamage(6f);
-                GameState.Show("⚠️ POLICE RAMMED YOU!");
+                GameState.Show("POLICE RAMMED YOU!");
                 RoadRageHaptics.Medium();
                 if (RoadRageAudioBridge.Instance != null) RoadRageAudioBridge.Instance.PlayCrash(0.6f);
             }

@@ -292,8 +292,8 @@ namespace RoadRage.UnityRemake
             {
                 BurnoutChain++;
                 BoostAmount = MaxBoost; // Instant Refill!
-                GameState.Award(1200 * BurnoutChain, $"🔥 BURNOUT x{BurnoutChain} CHAIN!");
-                GameState.Show($"🔥 BURNOUT x{BurnoutChain} CHAIN! 100% BOOST REFILLED!");
+                GameState.Award(1200 * BurnoutChain, $"BURNOUT x{BurnoutChain} CHAIN!");
+                GameState.Show($"BURNOUT x{BurnoutChain} CHAIN! 100% BOOST REFILLED!");
                 
                 if (RoadRageAudioBridge.Instance != null)
                 {
@@ -348,7 +348,7 @@ namespace RoadRage.UnityRemake
                         var big = traffic.LongitudinalExtent > 3f;
                         var wrongWay = RoadPath.OnOncomingSide(playerController.LateralOffset);
                         var points = (big ? 260 : 150) * (wrongWay ? 2 : 1);
-                        var label = wrongWay ? "⚡ WRONG-WAY PASS" : "⚡ NEAR MISS";
+                        var label = wrongWay ? "WRONG-WAY PASS" : "NEAR MISS";
 
                         AddBoost(wrongWay ? 32f : 20f, label + "!");
                         GameState.Award(points, label);

@@ -504,7 +504,7 @@ namespace RoadRage.UnityRemake
             DrawQuarryMarkers();
 
             var menuRect = new Rect(Screen.width - 240f, 20f, 100f, 44f);
-            if (GUI.Button(menuRect, "🏠 MENU", buttonStyle))
+            if (GUI.Button(menuRect, "MENU", buttonStyle))
             {
                 if (RoadRageLandingDirector.Instance != null)
                     RoadRageLandingDirector.Instance.ReturnToLanding();
@@ -559,7 +559,7 @@ namespace RoadRage.UnityRemake
                 GUI.color = prevC;
 
                 var chain = RoadRageBoostDirector.Instance.BurnoutChain;
-                var boostLabel = chain > 0 ? $"🔥 BURNOUT x{chain}" : (isFull ? "★ NITRO READY" : (isBurning ? "🔥 BOOSTING" : "NITRO"));
+                var boostLabel = chain > 0 ? $"BURNOUT x{chain}" : (isFull ? "* NITRO READY" : (isBurning ? "BOOSTING" : "NITRO"));
                 GUI.Label(new Rect(35f + barW, 141f, 220f, 30f), boostLabel, readoutStyle); // 20 px tall cut the text in half
             }
 
@@ -597,7 +597,7 @@ namespace RoadRage.UnityRemake
                 var prevC = titleStyle.normal.textColor;
                 titleStyle.normal.textColor = new Color(0.2f, 0.95f, 0.4f, pulse);
                 GUI.Label(new Rect(Screen.width * 0.5f - 280f, Screen.height * 0.32f, 560f, 44f),
-                    "🚦 READY! PRESS [GAS] / [W] TO DRIVE", titleStyle);
+                    "READY! PRESS [GAS] / [W] TO DRIVE", titleStyle);
                 titleStyle.normal.textColor = prevC;
             }
 
@@ -607,9 +607,9 @@ namespace RoadRage.UnityRemake
             if (RoadRagePolicePursuitDirector.Instance != null && RoadRagePolicePursuitDirector.Instance.IsPursuitActive)
             {
                 var heat = RoadRagePolicePursuitDirector.Instance.HeatLevel;
-                var stars = new string('★', heat) + new string('☆', 5 - heat);
+                var stars = new string('*', heat) + new string('·', 5 - heat);
                 var director = RoadRagePolicePursuitDirector.Instance;
-                var heatText = $"🚨 WANTED: {stars}   ${Mathf.RoundToInt(director.PursuitBounty)}";
+                var heatText = $"WANTED: {stars}   ${Mathf.RoundToInt(director.PursuitBounty)}";
                 var flash = Mathf.Sin(Time.unscaledTime * 8f) > 0f;
                 var prevColor = titleStyle.normal.textColor;
                 titleStyle.normal.textColor = flash ? new Color(1f, 0.25f, 0.2f) : new Color(0.2f, 0.65f, 1f);
@@ -649,7 +649,7 @@ namespace RoadRage.UnityRemake
 
             if (GameState.IsAftertouchActive)
             {
-                GUI.Label(new Rect(0f, 22f, Screen.width, 44f), "💥 IMPACT TIME — AFTERTOUCH 💥", pickerTitleStyle);
+                GUI.Label(new Rect(0f, 22f, Screen.width, 44f), "IMPACT TIME — AFTERTOUCH", pickerTitleStyle);
                 GUI.Label(new Rect(0f, 66f, Screen.width, 32f),
                     $"STEER YOUR WRECK INTO TRAFFIC!   PILEUP: ${GameState.PileupDamage:N0}   TAKEDOWNS: {GameState.AftertouchTakedowns}", readoutStyle);
 
@@ -659,7 +659,7 @@ namespace RoadRage.UnityRemake
                     var cbRect = new Rect(Screen.width * 0.5f - cbWidth * 0.5f, Screen.height * 0.72f, cbWidth, 60f);
                     var prevBg = GUI.backgroundColor;
                     GUI.backgroundColor = new Color(1f, 0.28f, 0.08f, 0.95f);
-                    if (GUI.Button(cbRect, "💥 CRASHBREAKER (SPACE / TAP)", buttonStyle))
+                    if (GUI.Button(cbRect, "CRASHBREAKER (SPACE / TAP)", buttonStyle))
                     {
                         if (RoadRageAftertouchDirector.Instance != null)
                             RoadRageAftertouchDirector.Instance.DetonateCrashbreaker();
@@ -669,8 +669,8 @@ namespace RoadRage.UnityRemake
 
                 var atSize = Mathf.Clamp(Screen.height * 0.14f, 84f, 136f);
                 var atBottom = Screen.height - atSize - 24f;
-                var atLeft = GUI.RepeatButton(new Rect(24f, atBottom, atSize, atSize), "◄ STEER", buttonStyle);
-                var atRight = GUI.RepeatButton(new Rect(36f + atSize, atBottom, atSize, atSize), "STEER ►", buttonStyle);
+                var atLeft = GUI.RepeatButton(new Rect(24f, atBottom, atSize, atSize), "< STEER", buttonStyle);
+                var atRight = GUI.RepeatButton(new Rect(36f + atSize, atBottom, atSize, atSize), "STEER >", buttonStyle);
                 if (RoadRageAftertouchDirector.Instance != null)
                 {
                     RoadRageAftertouchDirector.Instance.TouchAftertouchSteer = atLeft ? -1f : atRight ? 1f : 0f;
@@ -751,7 +751,7 @@ namespace RoadRage.UnityRemake
 
             GUI.Label(new Rect(0f, h * 0.035f, w, 60f), "GARAGE", pickerTitleStyle);
             GUI.Label(new Rect(0f, h * 0.09f, w, 30f),
-                $"${GameState.Cash:N0}   💎 {GameState.Gems:N0}   -   {GameState.NextCarGoal()}", readoutStyle);
+                $"${GameState.Cash:N0}   {GameState.Gems:N0} GEMS   -   {GameState.NextCarGoal()}", readoutStyle);
 
             // ---- Left panel: identity, price, stats, description ----
             var pad = 22f;
@@ -808,7 +808,7 @@ namespace RoadRage.UnityRemake
                 GameState.Save();
             }
             tuneY += 46f;
-            var inductDesc = GameState.TuningInduction == 0 ? "⚡ +22% Launch Acceleration" : "🔥 +22 km/h Top Speed";
+            var inductDesc = GameState.TuningInduction == 0 ? "+22% Launch Acceleration" : "+22 km/h Top Speed";
             GUI.Label(new Rect(rightX + 16f, tuneY, rightPanelW - 32f, 24f), inductDesc, readoutStyle);
             tuneY += 30f;
 
@@ -820,7 +820,7 @@ namespace RoadRage.UnityRemake
                 GameState.Save();
             }
             tuneY += 46f;
-            var tireDesc = GameState.TuningTires == 0 ? "🎯 Laser-Sharp Lane Control" : "💨 Power-Slide Drift Boost";
+            var tireDesc = GameState.TuningTires == 0 ? "Laser-Sharp Lane Control" : "Power-Slide Drift Boost";
             GUI.Label(new Rect(rightX + 16f, tuneY, rightPanelW - 32f, 24f), tireDesc, readoutStyle);
             tuneY += 30f;
 
@@ -839,8 +839,8 @@ namespace RoadRage.UnityRemake
             tuneY += 46f;
             var ramDesc = GameState.TuningRamBar switch
             {
-                2 => "💥 +65% Ram Power / Heavy Armor",
-                1 => "🛡️ +30% Takedown Power",
+                2 => "+65% Ram Power / Heavy Armor",
+                1 => "+30% Takedown Power",
                 _ => "Standard Bumper"
             };
             GUI.Label(new Rect(rightX + 16f, tuneY, rightPanelW - 32f, 24f), ramDesc, readoutStyle);
@@ -901,7 +901,7 @@ namespace RoadRage.UnityRemake
             GUI.Label(new Rect(0f, Screen.height * 0.08f, Screen.width, 60f), "DAILY MISSIONS", pickerTitleStyle);
             GUI.Label(new Rect(0f, Screen.height * 0.16f, Screen.width, 32f),
                 $"DAY {GameState.LoginStreak} STREAK   •   TODAY'S BONUS +${GameState.LastLoginReward:N0}   •   " +
-                $"${GameState.Cash:N0}   •   💎 {GameState.Gems:N0}   •   CLEAR ALL 3 FOR 💎{GameState.GemsAllDailies}",
+                $"${GameState.Cash:N0}   •   {GameState.Gems:N0} GEMS   •   CLEAR ALL 3 FOR {GameState.GemsAllDailies} GEMS",
                 readoutStyle);
 
             var rowY = Screen.height * 0.26f;
@@ -923,7 +923,7 @@ namespace RoadRage.UnityRemake
             }
 
             if (GUI.Button(new Rect(Screen.width * 0.5f - 300f, rowY + 300f, 200f, 52f),
-                    GameState.WheelSpins > 0 ? $"🎡 LUCKY WHEEL ({GameState.WheelSpins})" : "🎡 LUCKY WHEEL", buttonStyle))
+                    GameState.WheelSpins > 0 ? $"LUCKY WHEEL ({GameState.WheelSpins})" : "LUCKY WHEEL", buttonStyle))
             {
                 missionsOpen = false;
                 wheelOpen = true;
@@ -931,8 +931,8 @@ namespace RoadRage.UnityRemake
 
             if (GUI.Button(new Rect(Screen.width * 0.5f + 110f, rowY + 300f, 200f, 52f),
                     GameState.FuryUnclaimedCount() > 0
-                        ? $"🔥 FURY PASS ({GameState.FuryUnclaimedCount()})"
-                        : $"🔥 FURY PASS  T{GameState.FuryTier}", buttonStyle))
+                        ? $"FURY PASS ({GameState.FuryUnclaimedCount()})"
+                        : $"FURY PASS  T{GameState.FuryTier}", buttonStyle))
             {
                 missionsOpen = false;
                 furyOpen = true;
@@ -1006,7 +1006,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.82f, 0.2f) }
             };
-            GUI.Label(new Rect(modalX, modalY + 6f, modalW, 32f * s), "🎡  L U C K Y   W H E E L  🎡", headStyle);
+            GUI.Label(new Rect(modalX, modalY + 6f, modalW, 32f * s), "L U C K Y   W H E E L", headStyle);
 
             var subStyle = new GUIStyle(readoutStyle)
             {
@@ -1017,7 +1017,7 @@ namespace RoadRage.UnityRemake
             };
             GUI.Label(new Rect(modalX, modalY + 34f * s, modalW, 20f * s),
                 $"SPINS: {GameState.WheelSpins}   •   x2 CHARGES: {GameState.DoubleCharges}   •   " +
-                $"${GameState.Cash:N0}   •   💎 {GameState.Gems:N0}",
+                $"${GameState.Cash:N0}   •   {GameState.Gems:N0} GEMS",
                 subStyle);
 
             // Advance the animation. Cubic ease-out, so it decelerates into the wedge.
@@ -1079,7 +1079,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.35f, 0.2f) }
             };
-            GUI.Label(new Rect(faceCentre.x - 24f, faceRect.y - 15f * s, 48f, 28f * s), "▼", pointerStyle);
+            GUI.Label(new Rect(faceCentre.x - 24f, faceRect.y - 15f * s, 48f, 28f * s), "v", pointerStyle);
 
             // ---- odds table, right of the wheel ----
             var colX = modalX + modalW * 0.60f;
@@ -1126,7 +1126,7 @@ namespace RoadRage.UnityRemake
             var actionStyle = new GUIStyle(buttonStyle) { font = titleFont, fontSize = Mathf.RoundToInt(13 * s) };
 
             var canSpin = !wheelSpinning && GameState.WheelSpins > 0;
-            var spinLabel = wheelSpinning ? "SPINNING…" : canSpin ? $"🎡 SPIN  ({GameState.WheelSpins})" : "NO SPINS LEFT";
+            var spinLabel = wheelSpinning ? "SPINNING…" : canSpin ? $"SPIN  ({GameState.WheelSpins})" : "NO SPINS LEFT";
             if (canSpin && greenBtnTex != null)
                 GUI.DrawTexture(new Rect(modalX + 20f, btnY, btnW, btnH), greenBtnTex);
             if (GUI.Button(new Rect(modalX + 20f, btnY, btnW, btnH), spinLabel, canSpin ? actionStyle : lockedStyle) && canSpin)
@@ -1142,7 +1142,7 @@ namespace RoadRage.UnityRemake
             // Gems buy a spin with no daily cap - the cap belongs to the cash ladder.
             var canGemSpin = !wheelSpinning && GameState.Gems >= GameState.GemSpinPrice;
             if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 2f, btnY, btnW, btnH),
-                    $"💎 {GameState.GemSpinPrice} SPIN", canGemSpin ? actionStyle : lockedStyle) && canGemSpin)
+                    $"{GameState.GemSpinPrice} GEMS SPIN", canGemSpin ? actionStyle : lockedStyle) && canGemSpin)
                 GameState.BuySpinWithGems();
 
             if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 3f, btnY, btnW, btnH), "BACK [ESC]", actionStyle) ||
@@ -1191,9 +1191,9 @@ namespace RoadRage.UnityRemake
             GUI.Label(new Rect(rect.x + 3f, rect.y + rect.height * 0.26f, rect.width - 6f, rect.height * 0.34f),
                 reward.Label, rewardStyle);
 
-            var label = claimed ? "✔ TAKEN"
+            var label = claimed ? "TAKEN"
                 : claimable ? "CLAIM"
-                : pro && !GameState.FuryPro ? "🔒 PRO"
+                : pro && !GameState.FuryPro ? "PRO ONLY"
                 : $"{GameState.FuryTierXp * tier - GameState.FuryXp:N0} XP";
             var btnRect = new Rect(rect.x + 4f, rect.y + rect.height * 0.62f, rect.width - 8f, rect.height * 0.34f);
             var btnStyle = new GUIStyle(claimable ? buttonStyle : lockedStyle) { fontSize = Mathf.RoundToInt(10 * s) };
@@ -1234,7 +1234,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.55f, 0.18f) }
             };
-            GUI.Label(new Rect(modalX, modalY + 6f, modalW, 30f * s), "🔥  F U R Y   P A S S  🔥", headStyle);
+            GUI.Label(new Rect(modalX, modalY + 6f, modalW, 30f * s), "F U R Y   P A S S", headStyle);
 
             var subStyle = new GUIStyle(readoutStyle)
             {
@@ -1245,7 +1245,7 @@ namespace RoadRage.UnityRemake
             };
             GUI.Label(new Rect(modalX, modalY + 32f * s, modalW, 20f * s),
                 $"SEASON {GameState.FurySeason}   •   {GameState.FuryDaysLeft} DAYS LEFT   •   " +
-                $"{(GameState.FuryPro ? "PRO ACTIVE" : "FREE LANE")}   •   ${GameState.Cash:N0}   •   💎 {GameState.Gems:N0}", subStyle);
+                $"{(GameState.FuryPro ? "PRO ACTIVE" : "FREE LANE")}   •   ${GameState.Cash:N0}   •   {GameState.Gems:N0} GEMS", subStyle);
 
             // Tier progress. Shows XP to the next tier, which is the number that decides
             // whether one more run is worth it.
@@ -1337,7 +1337,7 @@ namespace RoadRage.UnityRemake
                     alignment = TextAnchor.MiddleCenter,
                     normal = { textColor = new Color(1f, 0.62f, 0.22f) }
                 };
-                GUI.Label(proRect, "🔥 PRO LANE ACTIVE THIS SEASON", activeStyle);
+                GUI.Label(proRect, "PRO LANE ACTIVE THIS SEASON", activeStyle);
             }
             else
             {
@@ -1345,14 +1345,14 @@ namespace RoadRage.UnityRemake
                 if (affordCash && orangeBtnTex != null)
                     GUI.DrawTexture(new Rect(footX0, footerY, footW, footerH), orangeBtnTex);
                 if (GUI.Button(new Rect(footX0, footerY, footW, footerH),
-                        $"🔥 PRO  ${GameState.FuryProPrice:N0}", affordCash ? footStyle : lockedStyle) && affordCash)
+                        $"PRO  ${GameState.FuryProPrice:N0}", affordCash ? footStyle : lockedStyle) && affordCash)
                 {
                     GameState.BuyFuryPro();
                 }
 
                 var affordGems = GameState.Gems >= GameState.GemProPrice;
                 if (GUI.Button(new Rect(footX1, footerY, footW, footerH),
-                        $"🔥 PRO  💎{GameState.GemProPrice}", affordGems ? footStyle : lockedStyle) && affordGems)
+                        $"PRO  {GameState.GemProPrice} GEMS", affordGems ? footStyle : lockedStyle) && affordGems)
                 {
                     GameState.BuyFuryProWithGems();
                 }
@@ -1361,7 +1361,7 @@ namespace RoadRage.UnityRemake
             var canSkip = GameState.FuryTier < GameState.FuryTiers && GameState.Gems >= GameState.GemTierSkipPrice;
             var skipLabel = GameState.FuryTier >= GameState.FuryTiers
                 ? "TRACK DONE"
-                : $"⏩ SKIP TIER  💎{GameState.GemTierSkipPrice}";
+                : $"SKIP TIER  {GameState.GemTierSkipPrice} GEMS";
             if (GUI.Button(new Rect(footX2, footerY, footW, footerH), skipLabel,
                     canSkip ? footStyle : lockedStyle) && canSkip)
             {
@@ -1427,7 +1427,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.32f * pulse + 0.1f, 0.18f) }
             };
-            GUI.Label(new Rect(modalX, modalY + 10f * s, modalW, 34f * s), "⚡ ADRENALINE ⚡", titleS);
+            GUI.Label(new Rect(modalX, modalY + 10f * s, modalW, 34f * s), "ADRENALINE", titleS);
 
             var subS = new GUIStyle(readoutStyle)
             {
@@ -1465,8 +1465,8 @@ namespace RoadRage.UnityRemake
             var defaultPay = GameState.ReviveDefaultPayment;
             var canDefault = defaultPay != GameState.RevivePayment.Gems && GameState.CanPayRevive(defaultPay);
             var priceLabel = defaultPay == GameState.RevivePayment.Token
-                ? $"⚡ REVIVE  (TOKEN x{GameState.ReviveTokens})"
-                : $"⚡ REVIVE  ${GameState.ReviveCost:N0}";
+                ? $"REVIVE  (TOKEN x{GameState.ReviveTokens})"
+                : $"REVIVE  ${GameState.ReviveCost:N0}";
 
             var prevBg = GUI.backgroundColor;
             GUI.backgroundColor = new Color(0.25f * pulse, 1f * pulse, 0.5f * pulse, 1f);
@@ -1493,7 +1493,7 @@ namespace RoadRage.UnityRemake
 
             var canGems = GameState.CanPayRevive(GameState.RevivePayment.Gems);
             if (GUI.Button(new Rect(modalX + 20f + btnW + btnGap, btnY, btnW, btnH),
-                    $"💎 REVIVE  {GameState.GemRevivePrice}", canGems ? actionStyle : lockedStyle) && canGems)
+                    $"GEMS REVIVE  {GameState.GemRevivePrice}", canGems ? actionStyle : lockedStyle) && canGems)
             {
                 if (GameState.Revive(GameState.RevivePayment.Gems))
                 {
@@ -1554,9 +1554,9 @@ namespace RoadRage.UnityRemake
                 GUI.DrawTexture(new Rect(leftPad, topBarY + 3f, badgeW, topBarH - 6f), goldBadgeTex);
 
             var profileStyle = new GUIStyle(titleStyle) { fontSize = Mathf.RoundToInt(14 * s), alignment = TextAnchor.MiddleLeft };
-            GUI.Label(new Rect(leftPad + 8f, topBarY + 2f, badgeW - 16f, (topBarH - 6f) * 0.52f), $"👑 VIP PILOT • LVL {rank}", profileStyle);
+            GUI.Label(new Rect(leftPad + 8f, topBarY + 2f, badgeW - 16f, (topBarH - 6f) * 0.52f), $"VIP PILOT • LVL {rank}", profileStyle);
             var streakStyle = new GUIStyle(readoutStyle) { fontSize = Mathf.RoundToInt(10 * s), alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(1f, 0.85f, 0.35f) } };
-            GUI.Label(new Rect(leftPad + 8f, topBarY + (topBarH - 6f) * 0.48f, badgeW - 16f, (topBarH - 6f) * 0.48f), $"🔥 {GameState.LoginStreak}-DAY STREAK", streakStyle);
+            GUI.Label(new Rect(leftPad + 8f, topBarY + (topBarH - 6f) * 0.48f, badgeW - 16f, (topBarH - 6f) * 0.48f), $"{GameState.LoginStreak}-DAY STREAK", streakStyle);
 
             // Top Bar - Center: Cash & High Score
             var centerW = Mathf.Clamp(usableW * 0.45f, 220f, 440f);
@@ -1566,7 +1566,7 @@ namespace RoadRage.UnityRemake
 
             var centerStatStyle = new GUIStyle(titleStyle) { fontSize = Mathf.RoundToInt(15 * s), alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } };
             GUI.Label(new Rect(centerX, topBarY + 2f, centerW, (topBarH - 6f) * 0.52f),
-                $"💰 ${GameState.Cash:N0}   💎 {GameState.Gems:N0}   🏆 {GameState.HighScore:N0}", centerStatStyle);
+                $"${GameState.Cash:N0}   {GameState.Gems:N0} GEMS   BEST {GameState.HighScore:N0}", centerStatStyle);
 
             var activeBiome = World != null ? World.BiomeName : "Tire District";
             var trackInfoStyle = new GUIStyle(readoutStyle) { fontSize = Mathf.RoundToInt(10 * s), alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.45f, 0.95f, 0.65f) } };
@@ -1578,7 +1578,7 @@ namespace RoadRage.UnityRemake
             var setBtnH = topBarH - 6f;
             var setBtnX = w - rightPad - setBtnW;
             var setBtnStyle = new GUIStyle(buttonStyle) { fontSize = Mathf.RoundToInt(13 * s) };
-            if (GUI.Button(new Rect(setBtnX, topBarY + 3f, setBtnW, setBtnH), "⚙️ SETTINGS", setBtnStyle))
+            if (GUI.Button(new Rect(setBtnX, topBarY + 3f, setBtnW, setBtnH), "SETTINGS", setBtnStyle))
             {
                 settingsOpen = !settingsOpen;
             }
@@ -1595,7 +1595,7 @@ namespace RoadRage.UnityRemake
             GUI.Label(new Rect(leftPad, contentTop, cardW, logoH * 0.65f), "ROAD RAGE", logoStyle);
 
             var subLogoStyle = new GUIStyle(titleStyle) { fontSize = Mathf.RoundToInt(11 * s), normal = { textColor = new Color(1f, 0.82f, 0.2f) } };
-            GUI.Label(new Rect(leftPad, contentTop + logoH * 0.55f, cardW, logoH * 0.45f), "⚡ BURNOUT ARCADE RACING ⚡", subLogoStyle);
+            GUI.Label(new Rect(leftPad, contentTop + logoH * 0.55f, cardW, logoH * 0.45f), "BURNOUT ARCADE RACING", subLogoStyle);
 
             // Vehicle Specs Glass Card
             var cardY = contentTop + logoH + 4f;
@@ -1611,13 +1611,13 @@ namespace RoadRage.UnityRemake
             var lineH = cardH / 4.2f;
             var padIn = 8f;
             var carNameStyle = new GUIStyle(titleStyle) { fontSize = Mathf.RoundToInt(13 * s), normal = { textColor = Color.white } };
-            GUI.Label(new Rect(leftPad + padIn, cardY + 3f, cardW - padIn * 2, lineH), $"🏎️ {curCar.Name.ToUpper()}", carNameStyle);
+            GUI.Label(new Rect(leftPad + padIn, cardY + 3f, cardW - padIn * 2, lineH), $"{curCar.Name.ToUpper()}", carNameStyle);
 
             var specStyle = new GUIStyle(readoutStyle) { fontSize = Mathf.RoundToInt(10 * s) };
-            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH, cardW - padIn * 2, lineH), $"⚡ TOP: {curCar.Speed * 220f:0} KM/H  •  ACC: {curCar.Acceleration:0.0}", specStyle);
-            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH * 2, cardW - padIn * 2, lineH), $"🛡️ ARMOR: {curCar.Armour:0.0}  •  {ramName}", specStyle);
+            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH, cardW - padIn * 2, lineH), $"TOP: {curCar.Speed * 220f:0} KM/H  •  ACC: {curCar.Acceleration:0.0}", specStyle);
+            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH * 2, cardW - padIn * 2, lineH), $"ARMOR: {curCar.Armour:0.0}  •  {ramName}", specStyle);
             var orangeStyle = new GUIStyle(readoutStyle) { fontSize = Mathf.RoundToInt(10 * s), normal = { textColor = new Color(1f, 0.72f, 0.22f) } };
-            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH * 3, cardW - padIn * 2, lineH), $"🔥 {inductName}", orangeStyle);
+            GUI.Label(new Rect(leftPad + padIn, cardY + 3f + lineH * 3, cardW - padIn * 2, lineH), $"{inductName}", orangeStyle);
 
             // 3. Center-Bottom Hero CTA: "START RUN"
             var pulse = 0.85f + 0.15f * Mathf.Sin(Time.unscaledTime * 5.0f);
@@ -1632,7 +1632,7 @@ namespace RoadRage.UnityRemake
             var oldBg = GUI.backgroundColor;
             GUI.backgroundColor = new Color(0.25f * pulse, 1f * pulse, 0.5f * pulse, 1f);
             var ctaStyle = new GUIStyle(buttonStyle) { fontSize = Mathf.RoundToInt(20 * s) };
-            if (GUI.Button(new Rect(ctaX, ctaY, ctaW, ctaH), "🏁  S T A R T   R U N", ctaStyle))
+            if (GUI.Button(new Rect(ctaX, ctaY, ctaW, ctaH), "S T A R T   R U N", ctaStyle))
             {
                 if (RoadRageLandingDirector.Instance != null)
                     RoadRageLandingDirector.Instance.LaunchRun();
@@ -1652,26 +1652,26 @@ namespace RoadRage.UnityRemake
             var dockBtnStyle = new GUIStyle(buttonStyle) { fontSize = Mathf.RoundToInt(12 * s) };
 
             // Dock Button 1: GARAGE
-            if (GUI.Button(new Rect(dockStartX, dockY, dockBtnW, dockBtnH), "🏎️ GARAGE [G]", dockBtnStyle))
+            if (GUI.Button(new Rect(dockStartX, dockY, dockBtnW, dockBtnH), "GARAGE [G]", dockBtnStyle))
             {
                 garageOpen = true;
             }
 
             // Dock Button 2: TRACKS / BIOMES
-            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing), dockY, dockBtnW, dockBtnH), "🌐 TRACKS [B]", dockBtnStyle))
+            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing), dockY, dockBtnW, dockBtnH), "TRACKS [B]", dockBtnStyle))
             {
                 if (World != null) World.OpenPicker();
             }
 
             // Dock Button 3: DAILY MISSIONS
-            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 2, dockY, dockBtnW, dockBtnH), "🎯 MISSIONS [M]", dockBtnStyle))
+            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 2, dockY, dockBtnW, dockBtnH), "MISSIONS [M]", dockBtnStyle))
             {
                 missionsOpen = true;
             }
 
             // Dock Button 4: LUCKY WHEEL - badged with the spin count, because an
             // unspent free spin is the single best reason to come back tomorrow.
-            var wheelDockLabel = GameState.WheelSpins > 0 ? $"🎡 WHEEL ({GameState.WheelSpins})" : "🎡 WHEEL [W]";
+            var wheelDockLabel = GameState.WheelSpins > 0 ? $"WHEEL ({GameState.WheelSpins})" : "WHEEL [W]";
             if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 3, dockY, dockBtnW, dockBtnH), wheelDockLabel, dockBtnStyle))
             {
                 wheelOpen = true;
@@ -1679,14 +1679,14 @@ namespace RoadRage.UnityRemake
 
             // Dock Button 5: FURY PASS - badged with tiers waiting to be claimed.
             var furyUnclaimed = GameState.FuryUnclaimedCount();
-            var furyDockLabel = furyUnclaimed > 0 ? $"🔥 PASS ({furyUnclaimed})" : $"🔥 PASS T{GameState.FuryTier}";
+            var furyDockLabel = furyUnclaimed > 0 ? $"PASS ({furyUnclaimed})" : $"PASS T{GameState.FuryTier}";
             if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 4, dockY, dockBtnW, dockBtnH), furyDockLabel, dockBtnStyle))
             {
                 furyOpen = true;
             }
 
             // Dock Button 6: LEADERBOARD
-            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 5, dockY, dockBtnW, dockBtnH), "🏆 BOARD [L]", dockBtnStyle))
+            if (GUI.Button(new Rect(dockStartX + (dockBtnW + dockSpacing) * 5, dockY, dockBtnW, dockBtnH), "BOARD [L]", dockBtnStyle))
             {
                 if (RoadRageLeaderboardDirector.Instance != null)
                     RoadRageLeaderboardDirector.Instance.OpenLeaderboard();
@@ -1766,7 +1766,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.35f, 0.25f) }
             };
-            GUI.Label(new Rect(modalX, modalY + 6f, modalW, headerH * 0.65f), GameState.RunEndReason == "TIME UP" ? "⏱ TIME UP  •  RUN CONCLUDED ⏱" : "💥 CRASH REPORT  •  RUN CONCLUDED 💥", bannerStyle);
+            GUI.Label(new Rect(modalX, modalY + 6f, modalW, headerH * 0.65f), GameState.RunEndReason == "TIME UP" ? "TIME UP  •  RUN CONCLUDED" : "CRASH REPORT  •  RUN CONCLUDED", bannerStyle);
 
             var subBannerStyle = new GUIStyle(readoutStyle)
             {
@@ -1776,7 +1776,7 @@ namespace RoadRage.UnityRemake
                 normal = { textColor = new Color(0.7f, 0.85f, 1f, 0.8f) }
             };
             GUI.Label(new Rect(modalX, modalY + headerH * 0.65f + 4f, modalW, headerH * 0.35f),
-                $"🔥 +{GameState.LastRunFury:N0} FURY  •  PASS TIER {GameState.FuryTier}/{GameState.FuryTiers}  •  ALL CASH BANKED TO THE GARAGE VAULT",
+                $"+{GameState.LastRunFury:N0} FURY  •  PASS TIER {GameState.FuryTier}/{GameState.FuryTiers}  •  ALL CASH BANKED TO THE GARAGE VAULT",
                 subBannerStyle);
 
             var contentY = modalY + headerH + 8f;
@@ -1801,14 +1801,14 @@ namespace RoadRage.UnityRemake
                 normal = { textColor = isNewRecord ? new Color(1f, 0.90f, 0.2f) : Color.white }
             };
             var scoreText = $"{GameState.Score:N0}";
-            if (isNewRecord) scoreText += "  ⭐ RECORD!";
+            if (isNewRecord) scoreText += " RECORD!";
             GUI.Label(new Rect(leftCardX + 16f, contentY + 26f * s + 4f, colW - 32f, 38f * s), scoreText, bigScoreStyle);
 
             // Combat mini metrics
             var combatRowY = contentY + 68f * s;
             var metricStyle = new GUIStyle(readoutStyle) { font = arcadeFont, fontSize = Mathf.RoundToInt(13 * s), normal = { textColor = Color.white } };
-            GUI.Label(new Rect(leftCardX + 16f, combatRowY, colW - 32f, 22f * s), $"💥 TAKEDOWNS: {GameState.Takedowns}  (+{GameState.AftertouchTakedowns} AFTERTOUCH)", metricStyle);
-            GUI.Label(new Rect(leftCardX + 16f, combatRowY + 22f * s, colW - 32f, 22f * s), $"🚨 PILEUP WRECKAGE: ${GameState.PileupDamage:N0}", metricStyle);
+            GUI.Label(new Rect(leftCardX + 16f, combatRowY, colW - 32f, 22f * s), $"TAKEDOWNS: {GameState.Takedowns}  (+{GameState.AftertouchTakedowns} AFTERTOUCH)", metricStyle);
+            GUI.Label(new Rect(leftCardX + 16f, combatRowY + 22f * s, colW - 32f, 22f * s), $"PILEUP WRECKAGE: ${GameState.PileupDamage:N0}", metricStyle);
 
             // --- RIGHT CARD: CASH EARNED & VEHICLE STATS ---
             var rightCardX = leftCardX + colW + colSpacing;
@@ -1827,8 +1827,8 @@ namespace RoadRage.UnityRemake
             GUI.Label(new Rect(rightCardX + 16f, contentY + 26f * s + 4f, colW - 32f, 38f * s), $"+${GameState.LastRunCash:N0}", bigCashStyle);
 
             var carSpec = GameState.CurrentCar;
-            GUI.Label(new Rect(rightCardX + 16f, combatRowY, colW - 32f, 22f * s), $"🏎️ PILOT CAR: {carSpec.Name.ToUpper()}", metricStyle);
-            GUI.Label(new Rect(rightCardX + 16f, combatRowY + 22f * s, colW - 32f, 22f * s), $"🛣️ HIGHWAY DISTANCE: {GameState.RunDistanceKm:0.00} KM", metricStyle);
+            GUI.Label(new Rect(rightCardX + 16f, combatRowY, colW - 32f, 22f * s), $"PILOT CAR: {carSpec.Name.ToUpper()}", metricStyle);
+            GUI.Label(new Rect(rightCardX + 16f, combatRowY + 22f * s, colW - 32f, 22f * s), $"HIGHWAY DISTANCE: {GameState.RunDistanceKm:0.00} KM", metricStyle);
 
             // --- LOWER BLOCK: rank bar, the x2 offer, the action dock ---
             // The rank bar and the button dock keep the sizes and positions they had
@@ -1859,7 +1859,7 @@ namespace RoadRage.UnityRemake
             var xpFrac = Mathf.Clamp01((GameState.Takedowns % 5) / 5f);
 
             var rankTitleStyle = new GUIStyle(titleStyle) { font = titleFont, fontSize = Mathf.RoundToInt(14 * s), alignment = TextAnchor.MiddleLeft, normal = { textColor = new Color(1f, 0.82f, 0.25f) } };
-            GUI.Label(new Rect(modalX + 34f, rankY, rankCardW * 0.35f, rankH), $"👑 VIP PILOT • RANK {rank}", rankTitleStyle);
+            GUI.Label(new Rect(modalX + 34f, rankY, rankCardW * 0.35f, rankH), $"VIP PILOT • RANK {rank}", rankTitleStyle);
 
             var barX = modalX + 34f + rankCardW * 0.35f;
             var barW = rankCardW * 0.58f;
@@ -1893,7 +1893,7 @@ namespace RoadRage.UnityRemake
                     GUI.color = prevDoubleCol;
                 }
                 if (GUI.Button(doubleRect,
-                        $"💰 DOUBLE EARNINGS  —  +${GameState.LastRunCash:N0}  (x2 CHARGES: {GameState.DoubleCharges})",
+                        $"DOUBLE EARNINGS  —  +${GameState.LastRunCash:N0}  (x2 CHARGES: {GameState.DoubleCharges})",
                         doubleStyle))
                 {
                     GameState.DoubleEarnings();
@@ -1910,8 +1910,8 @@ namespace RoadRage.UnityRemake
                     normal = { textColor = GameState.DoubleUsedThisRun ? new Color(0.4f, 1f, 0.6f) : new Color(0.72f, 0.78f, 0.88f) }
                 };
                 GUI.Label(doubleRect, GameState.DoubleUsedThisRun
-                    ? "✅ EARNINGS DOUBLED — BANKED AT x2"
-                    : "💰 DOUBLE EARNINGS — WIN AN x2 CHARGE ON THE LUCKY WHEEL [W]", spentStyle);
+                    ? "EARNINGS DOUBLED — BANKED AT x2"
+                    : "DOUBLE EARNINGS — WIN AN x2 CHARGE ON THE LUCKY WHEEL [W]", spentStyle);
             }
 
             // --- ACTION BUTTONS DOCK ---
@@ -1928,7 +1928,7 @@ namespace RoadRage.UnityRemake
             if (greenBtnTex != null)
                 GUI.DrawTexture(new Rect(modalX + 20f, btnRowY, btnW, btnH), greenBtnTex);
 
-            if (GUI.Button(new Rect(modalX + 20f, btnRowY, btnW, btnH), "🏁 PLAY AGAIN [SPACE]", actionBtnStyle) ||
+            if (GUI.Button(new Rect(modalX + 20f, btnRowY, btnW, btnH), "PLAY AGAIN [SPACE]", actionBtnStyle) ||
                 (Event.current != null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Space))
             {
                 hasSubmittedRunScore = false;
@@ -1944,7 +1944,7 @@ namespace RoadRage.UnityRemake
             if (blueBtnTex != null)
                 GUI.DrawTexture(new Rect(modalX + 20f + (btnW + btnSpacing), btnRowY, btnW, btnH), blueBtnTex);
 
-            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing), btnRowY, btnW, btnH), "🏆 BOARD [L]", actionBtnStyle) ||
+            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing), btnRowY, btnW, btnH), "BOARD [L]", actionBtnStyle) ||
                 (Event.current != null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.L))
             {
                 if (RoadRageLeaderboardDirector.Instance != null)
@@ -1956,7 +1956,7 @@ namespace RoadRage.UnityRemake
             if (orangeBtnTex != null)
                 GUI.DrawTexture(new Rect(modalX + 20f + (btnW + btnSpacing) * 2, btnRowY, btnW, btnH), orangeBtnTex);
 
-            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 2, btnRowY, btnW, btnH), "🏎️ GARAGE [G]", actionBtnStyle) ||
+            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 2, btnRowY, btnW, btnH), "GARAGE [G]", actionBtnStyle) ||
                 (Event.current != null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.G))
             {
                 hasSubmittedRunScore = false;
@@ -1974,7 +1974,7 @@ namespace RoadRage.UnityRemake
             }
 
             // Button 4: MAIN MENU
-            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 3, btnRowY, btnW, btnH), "🏠 MENU [ESC]", actionBtnStyle) ||
+            if (GUI.Button(new Rect(modalX + 20f + (btnW + btnSpacing) * 3, btnRowY, btnW, btnH), "MENU [ESC]", actionBtnStyle) ||
                 (Event.current != null && Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Escape))
             {
                 hasSubmittedRunScore = false;
@@ -2022,7 +2022,7 @@ namespace RoadRage.UnityRemake
                 alignment = TextAnchor.MiddleCenter,
                 normal = { textColor = new Color(1f, 0.82f, 0.2f) }
             };
-            GUI.Label(new Rect(modalX, modalY + 8f, modalW, 30f * s), "🏆 GLOBAL ARCADE LEADERBOARD 🏆", titleStyleL);
+            GUI.Label(new Rect(modalX, modalY + 8f, modalW, 30f * s), "GLOBAL ARCADE LEADERBOARD", titleStyleL);
 
             var statusMsg = RoadRageLeaderboardDirector.Instance != null ? RoadRageLeaderboardDirector.Instance.StatusMessage : "Ready";
             var statusStyle = new GUIStyle(readoutStyle)
@@ -2044,7 +2044,7 @@ namespace RoadRage.UnityRemake
             var nameTotalW = nameTagW + nameFieldW;
             var nameStartX = modalX + modalW * 0.5f - nameTotalW * 0.5f;
 
-            GUI.Label(new Rect(nameStartX, nameRowY, nameTagW, 26f), "✏️ YOUR PILOT TAG:", new GUIStyle(titleStyle) { font = titleFont, fontSize = Mathf.RoundToInt(13 * s) });
+            GUI.Label(new Rect(nameStartX, nameRowY, nameTagW, 26f), "YOUR PILOT TAG:", new GUIStyle(titleStyle) { font = titleFont, fontSize = Mathf.RoundToInt(13 * s) });
             tempPlayerName = GUI.TextField(new Rect(nameStartX + nameTagW, nameRowY, nameFieldW, 26f), tempPlayerName, 14);
             if (tempPlayerName != currentName && RoadRageLeaderboardDirector.Instance != null)
             {
@@ -2092,9 +2092,9 @@ namespace RoadRage.UnityRemake
 
                 var rankBadge = entry.Rank switch
                 {
-                    1 => "🥇  #1",
-                    2 => "🥈  #2",
-                    3 => "🥉  #3",
+                    1 => "    #1",
+                    2 => "    #2",
+                    3 => "    #3",
                     _ => $"    #{entry.Rank}"
                 };
 
@@ -2119,7 +2119,7 @@ namespace RoadRage.UnityRemake
                 GUI.Label(new Rect(tableX + 8f, currentY, colRankW, rowH), rankBadge, rowTextStyle);
                 GUI.Label(new Rect(tableX + colRankW, currentY, colNameW, rowH), displayName, rowTextStyle);
                 GUI.Label(new Rect(tableX + colRankW + colNameW, currentY, colCarW, rowH), entry.CarName, rowTextStyle);
-                GUI.Label(new Rect(tableX + colRankW + colNameW + colCarW, currentY, colTdW, rowH), $"{entry.Takedowns} ⭐", rowTextStyle);
+                GUI.Label(new Rect(tableX + colRankW + colNameW + colCarW, currentY, colTdW, rowH), $"{entry.Takedowns}", rowTextStyle);
                 GUI.Label(new Rect(tableX + colRankW + colNameW + colCarW + colTdW, currentY, colScoreW - 8f, rowH), $"{entry.Score:N0} PTS", new GUIStyle(rowTextStyle) { alignment = TextAnchor.MiddleRight, font = titleFont });
             }
 
@@ -2131,13 +2131,13 @@ namespace RoadRage.UnityRemake
             if (blueBtnTex != null)
                 GUI.DrawTexture(new Rect(modalX + modalW * 0.5f - botBtnW - 10f, botBtnY, botBtnW, 40f), blueBtnTex);
 
-            if (GUI.Button(new Rect(modalX + modalW * 0.5f - botBtnW - 10f, botBtnY, botBtnW, 40f), "🔄 REFRESH", botBtnStyle))
+            if (GUI.Button(new Rect(modalX + modalW * 0.5f - botBtnW - 10f, botBtnY, botBtnW, 40f), "REFRESH", botBtnStyle))
             {
                 if (RoadRageLeaderboardDirector.Instance != null)
                     RoadRageLeaderboardDirector.Instance.FetchOnlineScores();
             }
 
-            if (GUI.Button(new Rect(modalX + modalW * 0.5f + 10f, botBtnY, botBtnW, 40f), "✖ CLOSE [ESC]", botBtnStyle) ||
+            if (GUI.Button(new Rect(modalX + modalW * 0.5f + 10f, botBtnY, botBtnW, 40f), "CLOSE [ESC]", botBtnStyle) ||
                 (Event.current != null && Event.current.type == EventType.KeyDown && (Event.current.keyCode == KeyCode.Escape || Event.current.keyCode == KeyCode.L)))
             {
                 if (RoadRageLeaderboardDirector.Instance != null)
@@ -2171,7 +2171,7 @@ namespace RoadRage.UnityRemake
             var btnS = new GUIStyle(buttonStyle) { fontSize = Mathf.RoundToInt(14 * s) };
 
             // Audio SFX Toggle
-            if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"SOUND EFFECTS: {(sfxEnabled ? "ON 🔊" : "OFF 🔇")}", btnS))
+            if (GUI.Button(new Rect(modalX + 20f, rowY, modalW - 40f, rowH), $"SOUND EFFECTS: {(sfxEnabled ? "ON" : "OFF")}", btnS))
             {
                 sfxEnabled = !sfxEnabled;
             }
@@ -2461,7 +2461,7 @@ namespace RoadRage.UnityRemake
                 else if (isSelected) GUI.backgroundColor = new Color(0.35f, 0.70f, 1f);
 
                 var digit = (i + 1) % 10;
-                var label = isCurrent ? $"▶ [{digit}] {playable[i]}" : (isSelected ? $"★ [{digit}] {playable[i]}" : $"[{digit}] {playable[i]}");
+                var label = isCurrent ? $"> [{digit}] {playable[i]}" : (isSelected ? $"* [{digit}] {playable[i]}" : $"[{digit}] {playable[i]}");
                 
                 if (GUI.Button(rect, label, buttonStyle))
                 {

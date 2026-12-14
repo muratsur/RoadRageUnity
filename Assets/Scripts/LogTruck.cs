@@ -468,7 +468,7 @@ namespace RoadRage.UnityRemake
 
             if (byPlayer)
             {
-                GameState.Show("🪵 LOG SPILL!");
+                GameState.Show("LOG SPILL!");
                 if (RoadRageImpactShakeDirector.Instance != null)
                     RoadRageImpactShakeDirector.Instance.TriggerLightShake(0.6f);
             }
@@ -927,7 +927,7 @@ namespace RoadRage.UnityRemake
             player.LaunchAirtime(Mathf.Lerp(3.2f, 6.5f, Mathf.Clamp01(speed / 200f)));
             player.SpeedKph = speed * 0.9f;
             GameState.ApplyDamage(2.5f);
-            GameState.Show("🪵 LOG!");
+            GameState.Show("LOG!");
             velocity += new Vector3(Mathf.Sign(-across) * Random.Range(1f, 3f), Random.Range(2f, 4f), speed / 3.6f * 0.35f);
             yawRate += Random.Range(-120f, 120f);
             pitchRate += Random.Range(-90f, 90f);
@@ -1019,7 +1019,7 @@ namespace RoadRage.UnityRemake
                 if (byPlayer)
                 {
                     GameState.Takedowns++;
-                    GameState.Award(wasViolator ? 900 : 600, "🪵 LOG TAKEDOWN!");
+                    GameState.Award(wasViolator ? 900 : 600, "LOG TAKEDOWN!");
                 }
             }
         }
