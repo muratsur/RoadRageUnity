@@ -670,7 +670,7 @@ namespace RoadRage.UnityRemake
                 return;
             }
 
-            GUI.Label(new Rect(28f, 22f, 520f, 44f), "ROAD RAGE  /  UNITY REMAKE", titleStyle);
+            GUI.Label(new Rect(28f, 22f, 520f, 44f), "ROAD RAGE", titleStyle);
             GUI.Label(new Rect(30f, 62f, 620f, 32f),
                 $"{w.BiomeNameAt(c.RoadDistance)}  |  {w.ConditionsLabel}  |  {c.SpeedKph:0} km/h  |  {c.DistanceKm:0.00} km",
                 readoutStyle);
@@ -812,6 +812,8 @@ namespace RoadRage.UnityRemake
                     GUI.backgroundColor = prevBg;
                 }
 
+                // Touch steering is for phones; keyboard and pad steer the wreck through GameInput.
+                if (!Application.isMobilePlatform) return;
                 var atSize = Mathf.Clamp(Screen.height * 0.14f, 84f, 136f);
                 var atBottom = Screen.height - atSize - 24f;
                 var atLeft = GUI.RepeatButton(new Rect(24f, atBottom, atSize, atSize), "< STEER", buttonStyle);
@@ -839,6 +841,8 @@ namespace RoadRage.UnityRemake
                 return;
             }
 
+            // The on-screen pedals are a phone control scheme; on PC they read as a mobile port.
+            if (!Application.isMobilePlatform) return;
             var size = Mathf.Clamp(Screen.height * 0.13f, 76f, 126f);
             var bottom = Screen.height - size - 24f;
             var left = GUI.RepeatButton(new Rect(24f, bottom, size, size), "LEFT", buttonStyle);
