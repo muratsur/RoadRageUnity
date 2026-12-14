@@ -4788,13 +4788,20 @@ namespace RoadRage.UnityRemake
 
             var candidates = new List<string>();
 
-            // 1. De-duplicated 3D Sculpted NYC & USA Modular Buildings (2 height tiers per base archetype, not 87 duplicates)
+            // 1. De-duplicated 3D Sculpted NYC & USA Modular Buildings: the NYC pack's variants
+            // are one archetype at 5 (buildings 1-5) or 10 (6, 8, 9) heights. Two and four spread
+            // tiers give the street a varied roofline without 55 near-copies.
             for (var i = 1; i <= 8; i++) candidates.Add($"Buildings/NYC/building_{i}");
             foreach (var b in new[] { 1, 2, 3, 4, 5 })
+            {
+                candidates.Add($"Buildings/NYCVariants/building_{b}_2");
                 candidates.Add($"Buildings/NYCVariants/building_{b}_4");
+            }
             foreach (var b in new[] { 6, 8, 9 })
             {
                 candidates.Add($"Buildings/NYCVariants/building_{b}_3");
+                candidates.Add($"Buildings/NYCVariants/building_{b}_6");
+                candidates.Add($"Buildings/NYCVariants/building_{b}_10");
                 candidates.Add($"Buildings/NYCVariants/building_{b}_8");
             }
             candidates.Add("Buildings/USA/building");
