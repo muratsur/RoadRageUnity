@@ -139,7 +139,21 @@ namespace RoadRage.UnityRemake
                 tierNameOverride = UnityEditor.EditorPrefs.GetString(TierPrefKey);
 #endif
             return tierNameOverride ?? RoadRageBootstrap.CommandLineValue("-quality=")
-                ?? (Application.isMobilePlatform ? null : SavePrefs.GetString(PlayerPrefKey, null));
+                ?? (Application.isMobilePlatform ? null : SavePrefs.GetString(PlayerPrefKey, null) ?? DesktopDefaultTier());
+        }
+
+        /// First launch on desktop, before the player picks in Settings. Every card used to
+        /// start on High: measured in Greenwood at 1080p, a 16 GB RTX 5060 Ti runs High at 93
+        /// fps, Medium at 137 and Low at 399, so a 4 GB card a third as fast would open at ~30.
+        // shortcut: video memory stands in for GPU speed; a first-launch benchmark would place cards better.
+        private static string DesktopDefaultTier()
+        {
+            // -nographics runs have no card to judge; leave them on the project's level.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return null;
+            var mb = SystemInfo.graphicsMemorySize;
+            var tier = mb >= 9000 ? "full" : mb >= 5500 ? "balanced" : "mobile";
+            Debug.Log($"RR_TIER desktop default {tier} for {mb} MB video memory ({SystemInfo.graphicsDeviceName})");
+            return tier;
         }
 
         /// The player's choice from Settings > Graphics (desktop). Read before the scene
@@ -1944,6 +1958,11 @@ namespace RoadRage.UnityRemake
             // Applied last so it holds on either tier: -noshadows exists to isolate the cost
             // of the shadows this method just turned on for the low tier.
             if (ShadowsDisabled) QualitySettings.shadows = UnityEngine.ShadowQuality.Disable;
+            // -nossao isolates ambient occlusion the same way -noshadows isolates shadows.
+            if (HasCommandLineFlag("-nossao") && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+                foreach (var data in urp.rendererDataList)
+                    foreach (var feature in data.rendererFeatures)
+                        if (feature.name.Contains("AmbientOcclusion")) feature.SetActive(false);
 
             Debug.Log($"RR_QUALITY {QualityPipeline.TierName} tier: {QualitySettings.shadows}, " +
                       $"{QualitySettings.shadowDistance:0}m {QualitySettings.shadowCascades}-cascade shadows, " +
@@ -4570,6 +4589,9 @@ namespace RoadRage.UnityRemake
         {
             buildingCatalogue = null;
             lowDetailOverride = null;
+            // -budget=low|rich: measure one tier's scatter density on another tier's pipeline.
+            var budget = CommandLineValue("-budget=");
+            if (budget != null) lowDetailOverride = budget == "low";
 #if UNITY_EDITOR
             // Restore a deliberately forced budget across the play-mode boundary, but say
             // so loudly every single run. The risk this guards is a measurement taken
