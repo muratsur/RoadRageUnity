@@ -26,12 +26,12 @@ namespace RoadRage.UnityRemake
 
         public string PlayerName
         {
-            get => PlayerPrefs.GetString("RR_PLAYER_NAME", "RoadWarrior");
+            get => SavePrefs.GetString("RR_PLAYER_NAME", "RoadWarrior");
             set
             {
                 var clean = string.IsNullOrEmpty(value) ? "RoadWarrior" : value.Trim();
-                PlayerPrefs.SetString("RR_PLAYER_NAME", clean);
-                PlayerPrefs.Save();
+                SavePrefs.SetString("RR_PLAYER_NAME", clean);
+                SavePrefs.Save();
             }
         }
 

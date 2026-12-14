@@ -24,11 +24,11 @@ namespace RoadRage.UnityRemake
 
         public static bool Enabled
         {
-            get => PlayerPrefs.GetInt(PrefKey, 1) == 1;
+            get => SavePrefs.GetInt(PrefKey, 1) == 1;
             set
             {
-                PlayerPrefs.SetInt(PrefKey, value ? 1 : 0);
-                PlayerPrefs.Save();
+                SavePrefs.SetInt(PrefKey, value ? 1 : 0);
+                SavePrefs.Save();
                 if (!value) StopPad();
             }
         }
