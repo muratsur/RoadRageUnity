@@ -4588,6 +4588,31 @@ namespace RoadRage.UnityRemake
             return true;
         }
 
+        /// A model's extent along a direction, from each mesh's own box rather than one
+        /// world-axis box: where the road curves a building stands at an angle, and the
+        /// world box juts metres past its walls - shopfronts stood out on the pavement.
+        private static bool TryProjectSpan(GameObject item, Vector3 origin, Vector3 direction, out float min, out float max)
+        {
+            min = float.PositiveInfinity;
+            max = float.NegativeInfinity;
+            foreach (var renderer in item.GetComponentsInChildren<Renderer>(true))
+            {
+                var filter = renderer.GetComponent<MeshFilter>();
+                var mesh = filter != null ? filter.sharedMesh : null;
+                var box = mesh != null ? mesh.bounds : renderer.bounds;
+                var toWorld = mesh != null ? renderer.transform.localToWorldMatrix : Matrix4x4.identity;
+                for (var i = 0; i < 8; i++)
+                {
+                    var corner = toWorld.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents,
+                        new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)));
+                    var projection = Vector3.Dot(corner - origin, direction);
+                    min = Mathf.Min(min, projection);
+                    max = Mathf.Max(max, projection);
+                }
+            }
+            return min <= max;
+        }
+
         private static void EnsureOutsideRoad(GameObject item, float distance, float side)
         {
             if (!TryGetCombinedBounds(item, out var bounds)) return;
@@ -5221,16 +5246,15 @@ namespace RoadRage.UnityRemake
             "Awning Red", "Awning Green", "Awning Navy", "Awning Burgundy", "Awning Gold"
         };
 
-        /// A shop awning: a slab jutting from the wall at door height plus a short drop
-        /// valance at its outer lip, the two visual cues that read as "awning" rather than
-        /// "ledge" from a moving car. Two Cube primitives - the same GameObject.
-        /// CreatePrimitive() path already used for lamp posts - so this is ~24 triangles
-        /// total, not worth measuring against a biome that costs 3M+ a chunk.
+        /// Shopfronts along a building's ground floor: a glass band split by piers, and per
+        /// shop a mullion, a sign and usually an awning (a slab plus a drop valance, which
+        /// reads as "awning" rather than "ledge" from a moving car). Cube primitives on the
+        /// lamp-post path: about 25 per building, a few hundred triangles against a biome
+        /// that costs 3M+ a chunk.
         ///
-        /// Placed at a fixed size and a fixed offset from the frontage line rather than
-        /// fitted to the building behind it: there is no door position to fit to (the NYC
-        /// meshes carry no submesh that identifies one), so this is a recurring street
-        /// fixture like the lamp posts and traffic lights beside it, not an attachment.
+        /// Fitted to the measured street face of the building behind it, which is split
+        /// into shops at a regular bay: there is no door position to fit to (the NYC
+        /// meshes carry no submesh that identifies one).
         private void BuildStorefrontAwning(GameObject building, float distance, float side, int hash)
         {
             // No wall, no awning. This is what left canopies hanging in mid-air: the
@@ -5247,17 +5271,10 @@ namespace RoadRage.UnityRemake
             // exactly that shape of bug waiting to happen.
             var roadRight = RoadPath.Right(distance);
             var roadCentre = RoadPath.Point(distance, 0f, 0f);
-            var facade = float.PositiveInfinity;
-            for (var x = -1; x <= 1; x += 2)
-            for (var y = -1; y <= 1; y += 2)
-            for (var z = -1; z <= 1; z += 2)
-            {
-                var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(x, y, z));
-                facade = Mathf.Min(facade, Vector3.Dot(corner - roadCentre, roadRight) * side);
-            }
-            if (float.IsInfinity(facade)) return;
-
-            var colour = materials[AwningPalette[(hash & 0x7fffffff) % AwningPalette.Length]];
+            var roadAhead = Vector3.Cross(roadRight, Vector3.up);
+            if (!TryProjectSpan(building, roadCentre, roadRight * side, out var facade, out _) ||
+                !TryProjectSpan(building, roadCentre, roadAhead, out var back, out var ahead)) return;
+            var halfFront = (ahead - back) * 0.5f;
             const float overhang = 1.25f;
             const float embed = 0.2f;      // buried in the wall, so no gap can open up
             const float aboveDoor = 3.15f;
@@ -5276,34 +5293,80 @@ namespace RoadRage.UnityRemake
             // two coplanar surfaces z-fight, and it wears City Windows so a shop is lit
             // from inside at night like the storeys above it.
             var groundY = bounds.min.y - roadCentre.y;
-            var glassLateral = side * (facade - 0.12f);
-            var glass = materials.TryGetValue("City Windows", out var lit) ? lit : colour;
-            PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Glazing", distance, glassLateral,
-                groundY + 1.6f, new Vector3(0.22f, 2.4f, 5.4f), glass, Vector3.zero, false);
+            var glass = materials.TryGetValue("City Windows", out var lit) ? lit : materials["City Asphalt Trim"];
+            var trim = materials["City Asphalt Trim"];
+            var doorGlass = materials["Glass"];
+            var steel = materials["CS Brushed Steel"];
 
-            // Mullions, so a 5.4 m pane reads as a shopfront rather than as one sheet.
-            for (var mullion = -1; mullion <= 1; mullion += 2)
-                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Mullion",
-                    distance + mullion * 1.35f, side * (facade - 0.2f),
-                    groundY + 1.6f, new Vector3(0.18f, 2.5f, 0.16f),
-                    materials["City Asphalt Trim"], Vector3.zero, false);
+            // The whole street face, not one shop in the middle of it: a 32 m building with a
+            // single 5.4 m front read as a blank wall with a kiosk. One glass band, split by
+            // piers into shops 6-7 m wide, each with its own sign and most with an awning.
+            // Buildings are centred on their plot along the road (PlaceBuildingOnPlot).
+            var front = Mathf.Max(2f * halfFront - 1.2f, 5.4f);
+            var shops = Mathf.Max(1, Mathf.RoundToInt(front / 6.6f));
+            var bay = front / shops;
+            PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Glazing", distance, side * (facade - 0.12f),
+                groundY + 1.6f, new Vector3(0.22f, 2.4f, front), glass, Vector3.zero, false);
+            for (var i = 0; i <= shops; i++)
+                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Pier",
+                    distance - front * 0.5f + i * bay, side * (facade - 0.22f),
+                    groundY + 2.0f, new Vector3(0.34f, 4.0f, 0.5f), trim, Vector3.zero, false);
 
-            // Fascia above the glass, in the shop's own colour, where a name would go.
-            PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Sign", distance,
-                side * (facade - 0.16f), groundY + 3.55f,
-                new Vector3(0.3f, 0.8f, 5.4f), colour, Vector3.zero, false);
+            // The middle bay is the building's own way in rather than a shop.
+            var lobby = shops >= 2 ? shops / 2 : -1;
+            for (var i = 0; i < shops; i++)
+            {
+                var shopHash = (int)(((uint)(hash + i * 7919) * 2654435761u) >> 1);
+                var colour = materials[AwningPalette[shopHash % AwningPalette.Length]];
+                var at = distance - front * 0.5f + (i + 0.5f) * bay;
+                var width = bay - 0.5f;
 
-            // Not every storefront has an awning out front. One in five bare fronts keeps
-            // the rhythm from turning into wallpaper - the shop below it is always there.
-            if (hash % 5 == 0) return;
+                if (i == lobby)
+                {
+                    // Tall double doors in a dark surround, a lit transom over them and a flat
+                    // canopy out to the pavement: the entrance to the floors above.
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Surround", at, side * (facade - 0.3f),
+                        groundY + 1.75f, new Vector3(0.4f, 3.5f, 3.2f), trim, Vector3.zero, false);
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Doors", at, side * (facade - 0.52f),
+                        groundY + 1.3f, new Vector3(0.06f, 2.6f, 2.4f), doorGlass, Vector3.zero, false);
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Door Split", at, side * (facade - 0.56f),
+                        groundY + 1.3f, new Vector3(0.06f, 2.6f, 0.08f), steel, Vector3.zero, false);
+                    for (var leaf = -1; leaf <= 1; leaf += 2)
+                        PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Door Bar", at + leaf * 0.6f, side * (facade - 0.58f),
+                            groundY + 1.05f, new Vector3(0.05f, 0.06f, 0.8f), steel, Vector3.zero, false);
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Transom", at, side * (facade - 0.52f),
+                        groundY + 2.95f, new Vector3(0.06f, 0.6f, 2.4f), glass, Vector3.zero, false);
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Lobby Canopy", at, side * (facade - 1.1f),
+                        groundY + 3.7f, new Vector3(2.2f, 0.18f, 3.6f), trim, Vector3.zero, false);
+                    continue;
+                }
 
-            var canopyLateral = side * (facade + (embed - overhang) * 0.5f);
-            PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Awning", distance, canopyLateral,
-                baseHeight, new Vector3(depth, 0.14f, 4.5f), colour, Vector3.zero, false);
+                // A shop door to one side of the window, so every front has a way in.
+                var doorAt = at + ((shopHash & 1) == 0 ? -1f : 1f) * bay * 0.27f;
+                PrimitiveOnRoad(PrimitiveType.Cube, "Shop Door Frame", doorAt, side * (facade - 0.3f),
+                    groundY + 1.25f, new Vector3(0.3f, 2.5f, 1.3f), trim, Vector3.zero, false);
+                PrimitiveOnRoad(PrimitiveType.Cube, "Shop Door", doorAt, side * (facade - 0.47f),
+                    groundY + 1.12f, new Vector3(0.06f, 2.2f, 1.0f), doorGlass, Vector3.zero, false);
+                PrimitiveOnRoad(PrimitiveType.Cube, "Shop Door Bar", doorAt, side * (facade - 0.52f),
+                    groundY + 1.05f, new Vector3(0.05f, 0.06f, 0.8f), steel, Vector3.zero, false);
 
-            var valanceLateral = side * (facade - overhang);
-            PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Awning Valance", distance, valanceLateral,
-                baseHeight - 0.32f, new Vector3(0.06f, 0.5f, 4.5f), colour, Vector3.zero, false);
+                // Mullion, so a pane reads as a shopfront rather than as one sheet.
+                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Mullion", at, side * (facade - 0.2f),
+                    groundY + 1.6f, new Vector3(0.18f, 2.5f, 0.16f), trim, Vector3.zero, false);
+                // Fascia above the glass, in the shop's own colour, where a name would go.
+                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Sign", at, side * (facade - 0.16f),
+                    groundY + 3.55f, new Vector3(0.3f, 0.8f, width), colour, Vector3.zero, false);
+
+                // Not every shop has an awning: one in five bare fronts keeps the rhythm from
+                // turning into wallpaper.
+                if (shopHash % 5 == 0) continue;
+                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Awning", at,
+                    side * (facade + (embed - overhang) * 0.5f), baseHeight,
+                    new Vector3(depth, 0.14f, width - 0.4f), colour, Vector3.zero, false);
+                PrimitiveOnRoad(PrimitiveType.Cube, "Storefront Awning Valance", at,
+                    side * (facade - overhang), baseHeight - 0.32f,
+                    new Vector3(0.06f, 0.5f, width - 0.4f), colour, Vector3.zero, false);
+            }
         }
 
         /// Screen height below which a background tower is drawn as a box instead of as
@@ -5474,31 +5537,35 @@ namespace RoadRage.UnityRemake
 
             // Ground it, then set the street-facing face exactly on the frontage line so
             // the whole block shares one facade.
-            if (TryGetCombinedBounds(model, out var bounds))
+            var roadRight = RoadPath.Right(distance);
+            var roadCenter = RoadPath.Point(distance, 0f, 0f);
+            var roadAhead = Vector3.Cross(roadRight, Vector3.up);
+            if (TryProjectSpan(model, roadCenter, roadRight * side, out var nearest, out var farthest) &&
+                TryProjectSpan(model, roadCenter, roadAhead, out var back, out var ahead))
             {
-                var roadRight = RoadPath.Right(distance);
-                var roadCenter = RoadPath.Point(distance, 0f, 0f);
-                var roadAhead = Vector3.Cross(roadRight, Vector3.up);
-                var nearest = float.PositiveInfinity;
-                var back = float.PositiveInfinity;
-                var ahead = float.NegativeInfinity;
-                for (var x = -1; x <= 1; x += 2)
-                for (var y = -1; y <= 1; y += 2)
-                for (var z = -1; z <= 1; z += 2)
+                // Never wider than the plot or deeper than allowed, as measured: catalogue sizes
+                // come from the prefab, and a model that came out bigger cut into its neighbour,
+                // whose walls then showed through it.
+                // On the inside of a bend a 32 m block has less than 32 m of room at the
+                // building line, so measure the room there, at the front and further back.
+                Vector3 At(float d, float lateral) => RoadPath.Point(d, side * lateral, 0f);
+                var room = plotWidth;
+                foreach (var line in new[] { frontageLine, frontageLine + Mathf.Min(farthest - nearest, 40f) })
+                    room = Mathf.Min(room, Vector3.Distance(At(distance - plotWidth * 0.5f, line), At(distance + plotWidth * 0.5f, line)));
+                var fit = Mathf.Min(room / Mathf.Max(0.01f, ahead - back),
+                    maxDepth / Mathf.Max(0.01f, farthest - nearest));
+                if (fit < 0.995f)
                 {
-                    var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(x, y, z));
-                    var projection = Vector3.Dot(corner - roadCenter, roadRight) * side;
-                    nearest = Mathf.Min(nearest, projection);
-                    var along = Vector3.Dot(corner - roadCenter, roadAhead);
-                    back = Mathf.Min(back, along);
-                    ahead = Mathf.Max(ahead, along);
+                    model.transform.localScale *= fit;
+                    TryProjectSpan(model, roadCenter, roadRight * side, out nearest, out farthest);
+                    TryProjectSpan(model, roadCenter, roadAhead, out back, out ahead);
                 }
                 // Centred on its plot along the road too: some models' pivots sit metres off
                 // their middle, which left a gap on one side of the plot and an overlap on the other.
                 model.transform.position += roadRight * (side * (frontageLine - nearest))
                                             - roadAhead * ((back + ahead) * 0.5f);
 
-                if (TryGetCombinedBounds(model, out bounds))
+                if (TryGetCombinedBounds(model, out var bounds))
                 {
                     var isFdr = RoadPath.Route == fdrRoute;
                     var groundDrop = isFdr ? -0.75f : 0f;
@@ -5532,7 +5599,39 @@ namespace RoadRage.UnityRemake
             return model;
         }
 
+
         private const float FrontageSetback = 23f;
+        /// Manhattan's mid-block towers start this far from the road centre.
+        private const float ManhattanTowerSetback = FrontageSetback + 28f;
+        private readonly List<(int side, float d, GameObject go)> placedLandmarks = new();
+        private RoadRoute landmarkRoute;
+
+        /// How much two buildings overlap across and along the road (negative: the gap), and how
+        /// far the first must move out to clear the second - measured in the road frame halfway
+        /// between them, as on a bend each one's own frame disagrees with the other's.
+        private static (float across, float along, float outward) PairOverlap(GameObject a, float da, GameObject b, float db, float side)
+        {
+            var md = (da + db) * 0.5f;
+            var origin = RoadPath.Point(md, 0f, 0f);
+            var right = RoadPath.Right(md);
+            var ahead = Vector3.Cross(right, Vector3.up);
+            TryProjectSpan(a, origin, right * side, out var aNear, out var aFar);
+            TryProjectSpan(b, origin, right * side, out var bNear, out var bFar);
+            TryProjectSpan(a, origin, ahead, out var aLo, out var aHi);
+            TryProjectSpan(b, origin, ahead, out var bLo, out var bHi);
+            return (Mathf.Min(aFar, bFar) - Mathf.Max(aNear, bNear), Mathf.Min(aHi, bHi) - Mathf.Max(aLo, bLo), bFar - aNear);
+        }
+
+        /// How far a building reaches from the drive on its side (near, far), and half its
+        /// length along the road, measured from its meshes.
+        private static (float near, float far, float half) SpanFromDrive(GameObject building, float distance, float side)
+        {
+            var centre = RoadPath.Point(distance, 0f, 0f);
+            var right = RoadPath.Right(distance);
+            TryProjectSpan(building, centre, right * side, out var near, out var far);
+            TryProjectSpan(building, centre, Vector3.Cross(right, Vector3.up), out var lo, out var hi);
+            return (near, far, Mathf.Max(Mathf.Abs(lo), Mathf.Abs(hi)));
+        }
         /// A city block along the road (both cities step in 32 m), and a hair over so
         /// neighbouring buildings' side walls overlap instead of leaving a slit.
         private const float StreetWallPlot = 32.4f;
@@ -10752,6 +10851,9 @@ namespace RoadRage.UnityRemake
                 "Buildings/NYCBlock6/roof08"
             };
 
+            // Towers as placed, and the landmark blocks: landmarks go in behind them after the loop.
+            var towerSpans = new List<(int side, float d, GameObject go)>();
+            var heroBlocks = new List<(int side, float d, int hash)>();
             for (var z = SegBegin(0f, 32f); z < segEnd; z += 32f)
             {
                 var block = Mathf.FloorToInt(z / 32f);
@@ -10765,14 +10867,12 @@ namespace RoadRage.UnityRemake
                     var frontDistance = z + (side > 0 ? 4f : -5f);
 
                     var frontageHash = BlockHash(block * 11 + (side > 0 ? 0 : 5), side * 7);
-                    // At least the 32 m block, so neighbours meet in one street wall.
-                    var frontagePlot = StreetWallPlot + (frontageHash >> 3 & 0x7fffffff) % 3 * 2f;
-
-                    // Always plot-fitted: district models keep their own width, which left gaps
-                    // in the street wall (they still stand behind it as heroes).
+                    // Always plot-fitted, one 32 m block each so neighbours meet in one street wall
+                    // without cutting into each other, and ending 3 m short of the towers behind.
                     var frontage = PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
                         "NYC Street Frontage", frontDistance, side,
-                        frontageLine: FrontageSetback, plotWidth: frontagePlot, hash: frontageHash);
+                        frontageLine: FrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash,
+                        maxDepth: ManhattanTowerSetback - 3f - FrontageSetback);
                     if (frontage != null) builtFrontages++;
 
                     BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, side * 17));
@@ -10792,28 +10892,64 @@ namespace RoadRage.UnityRemake
                     }
 
                     // 3. Second Tier: Mid-Block 3D Manhattan Skyscrapers & Towers
-                    var towerDistance = z + Random.Range(-10f, 10f);
+                    // One block each, in step with the frontage: 44-58 m plots on 32 m blocks
+                    // overlapped their neighbours by up to 47 m.
+                    var towerDistance = frontDistance;
                     var towerHash = BlockHash(block * 19 + (side > 0 ? 3 : 7), side * 3);
-                    var towerPlot = 44f + (towerHash >> 3 & 0x7fffffff) % 8 * 2f;
-                    PlaceBuildingOnPlot(BuildingClass.MidBlock, FacadeMaterial(towerHash + 2),
+                    var towerPlot = 30f + (towerHash >> 3 & 0x7fffffff) % 2 * 2f;
+                    var tower = PlaceBuildingOnPlot(BuildingClass.MidBlock, FacadeMaterial(towerHash + 2),
                         "Manhattan Midtown Skyscraper", towerDistance, side,
-                        frontageLine: FrontageSetback + 28f, plotWidth: towerPlot, hash: towerHash);
+                        frontageLine: ManhattanTowerSetback, plotWidth: towerPlot, hash: towerHash);
+                    if (tower != null) towerSpans.Add((side, towerDistance, tower));
 
                     // 4. Third Tier: Hero Skyline Landmarks (One WTC, Empire State, Flatiron, Curtain Towers, San Remo)
-                    if (block % 2 == 0)
-                    {
-                        var heroPool = GisPoolForRouteDistance(z + 180f, false);
-                        var heroName = heroPool[((towerHash >> 4) & 0x7fffffff) % heroPool.Length];
-                        var heroMat = ManhattanGisMaterial(heroName);
-                        var hero = PlaceBiomeModelOnRoad("ManhattanGIS", heroName, heroMat,
-                            z + 16f, side * (FrontageSetback + 58f), 0.08f,
-                            new Vector3(0f, facing, 0f), Vector3.one,
-                            $"ManhattanGIS Hero Skyline {heroName}", enforceClearance: false);
-                        if (hero != null && TryGetCombinedBounds(hero, out var hBounds))
-                            hero.transform.position += Vector3.up *
-                                (RoadPath.Point(z + 16f, side * (FrontageSetback + 58f), 0f).y - hBounds.min.y + 0.08f);
-                    }
+                    if (block % 2 == 0) heroBlocks.Add((side, z + 16f, towerHash));
                 }
+            }
+
+            // Landmarks run up to 100 m long: each stands clear behind every tower it lines up
+            // with, and one that would cut into a landmark already standing is left out (pushing
+            // it back instead marched the row away from the road). Landmarks are remembered
+            // across chunks, as a neighbouring chunk's can reach into this one.
+            if (landmarkRoute != RoadPath.Route) { placedLandmarks.Clear(); landmarkRoute = RoadPath.Route; }
+            foreach (var (side, d, towerHash) in heroBlocks)
+            {
+                var heroPool = GisPoolForRouteDistance(d + 164f, false);
+                var heroName = heroPool[((towerHash >> 4) & 0x7fffffff) % heroPool.Length];
+                var hero = PlaceBiomeModelOnRoad("ManhattanGIS", heroName, ManhattanGisMaterial(heroName),
+                    d, side * (ManhattanTowerSetback + 72f), 0.08f,
+                    new Vector3(0f, side > 0 ? -90f : 90f, 0f), Vector3.one,
+                    $"ManhattanGIS Hero Skyline {heroName}", enforceClearance: false);
+                if (hero == null) continue;
+                // Behind the tower row first, then clear of every tower it lines up with.
+                var h = SpanFromDrive(hero, d, side);
+                hero.transform.position += RoadPath.Right(d) * (side * (ManhattanTowerSetback + 42f - h.near));
+                for (var pass = 0; pass < 2; pass++)
+                {
+                    var push = 0f;
+                    foreach (var (tSide, tD, tower) in towerSpans)
+                    {
+                        if (tSide != side || tower == null || Mathf.Abs(tD - d) > 200f) continue;
+                        var o = PairOverlap(hero, d, tower, tD, side);
+                        if (o.along > 0f && o.across > -3f) push = Mathf.Max(push, o.outward + 3f);
+                    }
+                    if (push <= 0f) break;
+                    hero.transform.position += RoadPath.Right(d) * (side * push);
+                }
+                var blocked = false;
+                foreach (var (lSide, lD, landmark) in placedLandmarks)
+                {
+                    if (lSide != side || landmark == null || Mathf.Abs(lD - d) > 300f) continue;
+                    var o = PairOverlap(hero, d, landmark, lD, side);
+                    blocked |= o.along > -2f && o.across > -2f;
+                }
+                if (blocked) { Destroy(hero); continue; }
+                h = SpanFromDrive(hero, d, side);
+                if (TryGetCombinedBounds(hero, out var hBounds))
+                    hero.transform.position += Vector3.up *
+                        (RoadPath.Point(d, side * (h.near + h.far) * 0.5f, 0f).y - hBounds.min.y + 0.08f);
+                placedLandmarks.RemoveAll(l => l.go == null || Mathf.Abs(l.d - d) > 400f);
+                placedLandmarks.Add((side, d, hero));
             }
 
             Debug.Log($"RR_CITY chunk built {builtFrontages} frontage(s), {builtSkybridges} " +
