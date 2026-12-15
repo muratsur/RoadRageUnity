@@ -41,8 +41,8 @@ namespace RoadRage.UnityRemake
         private const float KerbOffset = 1.2f;
         private const float WalkBandNear = 2.1f;
         private const float WalkBandFar = 4.4f;
-        /// The "Right Paved Sidewalk" ribbon's height above the road centreline.
-        private const float SidewalkHeight = 0.14f;
+        /// The top of BuildFdrDrive's "FDR Waterfront Esplanade Buffer", a street level below the drive.
+        private const float SidewalkHeight = -0.69f;
         private const float FootLift = 0.015f;
         private const float HipHeight = 0.86f;
         /// One walker in five stands still - at a shelter, a bench, a shop window.

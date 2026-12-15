@@ -762,6 +762,7 @@ namespace RoadRage.UnityRemake
 
             // 5. Rebuild materials dictionary for new biome
             materials.Clear();
+            tiledRoads.Clear();
             BuildMaterials();
 
             // 6. Update journeyStart and active weather
@@ -2034,6 +2035,14 @@ namespace RoadRage.UnityRemake
                         Mathf.Max(drySmoothness, 0.40f),
                         wetness));
             }
+
+            // Tiled copies of the road (see Tiled) get wet with it.
+            if (materials.TryGetValue("Road", out var source) && source != null && source.HasProperty("_BaseColor"))
+                foreach (var copy in tiledRoads)
+                {
+                    copy.SetColor("_BaseColor", source.GetColor("_BaseColor"));
+                    copy.SetFloat("_Smoothness", source.GetFloat("_Smoothness"));
+                }
         }
 
 
@@ -3248,13 +3257,12 @@ namespace RoadRage.UnityRemake
             }
             else if (biomeIndex == FdrDriveIndex)
             {
-                // FDR Drive waterfront: river shoulder on the left (side < 0), and a full
-                // granite city curb + wide paved Manhattan urban esplanade on the right (side > 0)
-                // covering the ground all the way to the Manhattan building frontages.
+                // FDR Drive waterfront: river shoulder on the left (side < 0), granite city curb
+                // on the right. The city side's sidewalks and streets are BuildFdrDrive's, a
+                // street level below: a road-level esplanade ribbon here covered them all.
                 EnableProbeReflections(BuildRibbon("Left Curved Shoulder", -1.16f, -1f, 0.035f, materials["Shoulder"], relative: true));
                 EnableProbeReflections(BuildRibbon("Right Curved Shoulder", 1f, 1.18f, 0.035f, materials["Shoulder"], relative: true));
                 BuildRibbon("Right City Curb", 1.18f, 1.22f, 0.14f, materials["Cyber Trim"], relative: true);
-                BuildRibbon("Right Paved Sidewalk", 1.22f, 5.20f, 0.14f, materials["Cyber Floor"], relative: true);
             }
             else if (biomeIndex == CanalTownIndex)
             {
@@ -3459,6 +3467,12 @@ namespace RoadRage.UnityRemake
         /// rail stay level with the road.
         private static float RealGround(float distance, float lateral) => RealGround(distance, lateral, true);
 
+        /// FDR's city ground, relative to the drive: just under BuildFdrDrive's street plane
+        /// (fdrCityY, -0.75) so its asphalt, 0.08 m under that plane, still shows.
+        private const float FdrStreetGround = -0.87f;
+        /// Metres past the drive's edge that stay level: the corridor's last slab ends near 130.
+        private const float FdrStreetsAcross = 140f;
+
         /// The same without the test models' levelled plots: the land as it really is.
         private static float RealGround(float distance, float lateral, bool withPads)
         {
@@ -3472,6 +3486,13 @@ namespace RoadRage.UnityRemake
             var limit = route == seaToSkyRoute || route == amalfiRoute || route == oceanRoute || route == transfagRoute || route == fdrRoute ? SeaToSkyGroundLimit
                 : route == moselRoute || route == icelandRoute || IsSeaRoute(route) ? MoselGroundLimit : RealGroundLimit;
             real = limit * (float)System.Math.Tanh(real / limit);
+            // FDR's street corridor (service road, sidewalks, cross streets, avenue) is laid at
+            // one level below the drive; the real ground stood up to 1.4 m above it and buried
+            // every street, so the city side read as one bare plaza. Level it there, then ease
+            // back into the real ground beyond the blocks.
+            if (route == fdrRoute && lateral > 0f)
+                real = Mathf.Lerp(FdrStreetGround, real,
+                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FdrStreetsAcross, FdrStreetsAcross + 60f, across)));
             // Under a bridge the ground falls away from the road instead of meeting it.
             var below = Mathf.Min(real, -MoselDeckClearance);
             if (withPads) real = OnBuildingPads(distance, lateral, real);
@@ -4523,6 +4544,24 @@ namespace RoadRage.UnityRemake
             return model;
         }
 
+        /// A copy of a material with its texture repeated every `metres` across a primitive
+        /// sized `width` by `length`: a unit cube stretches one tile over the whole slab, so a
+        /// 34 m sidewalk read as flat grey. Cached per size, so the SRP Batcher still batches.
+        private readonly List<Material> tiledRoads = new();
+
+        private Material Tiled(string key, float width, float length, float metres = 12.5f)
+        {
+            var name = $"{key} tiled {width:0.#}x{length:0.#}";
+            if (materials.TryGetValue(name, out var tiled)) return tiled;
+            tiled = new Material(materials[key]) { name = name };
+            var scale = new Vector2(width / metres, length / metres);
+            if (tiled.HasProperty("_BaseMap")) tiled.SetTextureScale("_BaseMap", scale);
+            tiled.mainTextureScale = scale;
+            materials[name] = tiled;
+            if (key == "Road") tiledRoads.Add(tiled);
+            return tiled;
+        }
+
         private GameObject PrimitiveOnRoad(PrimitiveType type, string name, float distance, float lateral,
             float height, Vector3 scale, Material material, Vector3 localEuler, bool enforceClearance = true)
         {
@@ -5359,18 +5398,26 @@ namespace RoadRage.UnityRemake
         {
             var catalogue = BuildingCatalogue();
             var fitting = new List<BuildingEntry>();
+            var nearSize = new List<BuildingEntry>();
             foreach (var entry in catalogue)
             {
                 if (!ClassUsableFor(entry.Class, wanted)) continue;
                 // Usable if it can be brought within the plot without shrinking so far
                 // that it stops reading as a building.
-                if (entry.Width * MinPlotScale <= plotWidth) fitting.Add(entry);
+                if (entry.Width * MinPlotScale > plotWidth) continue;
+                fitting.Add(entry);
+                // Scaling is uniform, so a 30 m block squeezed into a 14 m plot also lost half
+                // its height and its windows: FDR's street wall read as a row of dollhouses.
+                // Prefer a building that fits near its own size, windows at real scale.
+                var s = plotWidth / entry.Width;
+                if (s >= NearPlotScaleMin && s <= NearPlotScaleMax) nearSize.Add(entry);
             }
             if (fitting.Count == 0) return null;
+            if (nearSize.Count >= 3) fitting = nearSize;
 
             if (fitReported.Add($"{wanted}/{plotWidth:0}"))
                 Debug.Log($"RR_CITY {wanted} plots {plotWidth:0}m wide can use " +
-                          $"{fitting.Count} of {catalogue.Count} catalogued buildings");
+                          $"{fitting.Count} of {catalogue.Count} catalogued buildings (near size {nearSize.Count})");
 
             var startIdx = (unchecked((int)((uint)hash * 2654435761u)) & 0x7fffffff) % fitting.Count;
             var chosenIdx = startIdx;
@@ -5470,6 +5517,8 @@ namespace RoadRage.UnityRemake
             entry != BuildingClass.NotABuilding;
 
         private const float MinPlotScale = 0.36f;
+        private const float NearPlotScaleMin = 0.72f;
+        private const float NearPlotScaleMax = 1.35f;
         private const float MaxPlotScale = 2.20f;
 
         /// Mesh names already reported as badly sized.
@@ -7575,10 +7624,10 @@ namespace RoadRage.UnityRemake
                     new Vector3(0.95f, 0.95f, 1.15f), materials["Jersey Concrete"], Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "FDR Waterfront Esplanade Buffer",
                     pz + 8f, kerbEdge + 3.2f, fdrCityY - 0.08f,
-                    new Vector3(5.6f, 0.28f, 16.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                    new Vector3(5.6f, 0.28f, 16.2f), Tiled("NY Sidewalk", 5.6f, 16.2f), Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Service Road",
                     pz + 8f, kerbEdge + 6.0f + (serviceRoadWidth - 6.0f) * 0.5f, fdrCityY - 0.16f,
-                    new Vector3(serviceRoadWidth - 5.4f, 0.16f, 16.2f), materials["Road"], Vector3.zero, false);
+                    new Vector3(serviceRoadWidth - 5.4f, 0.16f, 16.2f), Tiled("Road", serviceRoadWidth - 5.4f, 16.2f), Vector3.zero, false);
                 // Service road yellow edge line + dashed white lane divider
                 PrimitiveOnRoad(PrimitiveType.Cube, "Service Road Edge Line",
                     pz + 8f, kerbEdge + 6.45f, fdrCityY - 0.07f,
@@ -7592,7 +7641,7 @@ namespace RoadRage.UnityRemake
                 // Parallel Manhattan Avenue between Frontage blocks and MidBlock skyscrapers
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Parallel Avenue",
                     pz + 8f, cityKerb + 45.0f, fdrCityY - 0.16f,
-                    new Vector3(20.4f, 0.16f, 16.2f), materials["Road"], Vector3.zero, false);
+                    new Vector3(20.4f, 0.16f, 16.2f), Tiled("Road", 20.4f, 16.2f), Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Avenue Centerline",
                     pz + 8f, cityKerb + 45.0f, fdrCityY - 0.07f,
                     new Vector3(0.28f, 0.02f, 16.2f), materials["Road Yellow"], Vector3.zero, false);
@@ -7642,16 +7691,16 @@ namespace RoadRage.UnityRemake
                     // Frontage block corners & MidBlock corners flanking the 19m cross-street
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street Corner A",
                         z + 3.1f, cityKerb + 18.0f, fdrCityY + 0.05f,
-                        new Vector3(34.0f, 0.22f, 6.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                        new Vector3(34.0f, 0.22f, 6.2f), Tiled("NY Sidewalk", 34.0f, 6.2f), Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street Corner B",
                         z + 28.9f, cityKerb + 18.0f, fdrCityY + 0.05f,
-                        new Vector3(34.0f, 0.22f, 6.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                        new Vector3(34.0f, 0.22f, 6.2f), Tiled("NY Sidewalk", 34.0f, 6.2f), Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street MidCorner A",
                         z + 3.1f, cityKerb + 82.0f, fdrCityY + 0.05f,
-                        new Vector3(54.0f, 0.22f, 6.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                        new Vector3(54.0f, 0.22f, 6.2f), Tiled("NY Sidewalk", 54.0f, 6.2f), Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street MidCorner B",
                         z + 28.9f, cityKerb + 82.0f, fdrCityY + 0.05f,
-                        new Vector3(54.0f, 0.22f, 6.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                        new Vector3(54.0f, 0.22f, 6.2f), Tiled("NY Sidewalk", 54.0f, 6.2f), Vector3.zero, false);
 
                     // Raised granite curbs framing the cross-street asphalt
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street Curb A",
@@ -7664,7 +7713,7 @@ namespace RoadRage.UnityRemake
                     // Paved asphalt cross-street + double yellow centerline + zebra crosswalks
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street",
                         z + 16f, cityKerb + 54f, fdrCityY - 0.16f,
-                        new Vector3(110f, 0.16f, 19.4f), materials["Road"], Vector3.zero, false);
+                        new Vector3(110f, 0.16f, 19.4f), Tiled("Road", 110f, 19.4f), Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street Centerline",
                         z + 16f, cityKerb + 54f, fdrCityY - 0.07f,
                         new Vector3(106f, 0.02f, 0.26f), materials["Road Yellow"], Vector3.zero, false);
@@ -10592,16 +10641,16 @@ namespace RoadRage.UnityRemake
                             new Vector3(0.45f, 0.22f, 32.2f), materials["Bridge Stone"], Vector3.zero, false);
                         PrimitiveOnRoad(PrimitiveType.Cube, "NYC Ground Concrete Block Slab",
                             z + 16f, side * (kerbEdge + 18.0f), 0.04f + cityY,
-                            new Vector3(34.0f, 0.14f, 32.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                            new Vector3(34.0f, 0.14f, 32.2f), Tiled("NY Sidewalk", 34.0f, 32.2f), Vector3.zero, false);
                         PrimitiveOnRoad(PrimitiveType.Cube, "NYC Ground MidBlock Concrete Slab",
                             z + 16f, side * (kerbEdge + 82.0f), 0.04f + cityY,
-                            new Vector3(54.0f, 0.14f, 32.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                            new Vector3(54.0f, 0.14f, 32.2f), Tiled("NY Sidewalk", 54.0f, 32.2f), Vector3.zero, false);
                     }
                     else
                     {
                         PrimitiveOnRoad(PrimitiveType.Cube, "NYC Ground Concrete Block Slab",
                             z + 16f, side * (kerbEdge + 45f), 0.04f + cityY,
-                            new Vector3(92f, 0.14f, 33.2f), materials["NY Sidewalk"], Vector3.zero, false);
+                            new Vector3(92f, 0.14f, 33.2f), Tiled("NY Sidewalk", 92f, 33.2f), Vector3.zero, false);
                     }
 
                     // A. Streetlamps (alternating Modern Cobrahead and Historic Bishop's Crook by district)
