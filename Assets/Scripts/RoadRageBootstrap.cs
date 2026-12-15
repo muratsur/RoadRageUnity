@@ -7709,6 +7709,26 @@ namespace RoadRage.UnityRemake
                 Destroy(building);
                 return null;
             }
+            // A building's extent from the drive (near, far) and half its length along it.
+            (float near, float far, float half) RoadSpan(Bounds b, float d)
+            {
+                var right = RoadPath.Right(d);
+                var centre = RoadPath.Point(d, 0f, 0f);
+                var ahead = Vector3.Cross(right, Vector3.up);
+                var span = (near: float.PositiveInfinity, far: float.NegativeInfinity, half: 0f);
+                for (var i = 0; i < 8; i++)
+                {
+                    var c = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1));
+                    var across = Vector3.Dot(c - centre, right);
+                    span.near = Mathf.Min(span.near, across);
+                    span.far = Mathf.Max(span.far, across);
+                    span.half = Mathf.Max(span.half, Mathf.Abs(Vector3.Dot(c - centre, ahead)));
+                }
+                return span;
+            }
+            // Mid-block towers as placed; the landmarks go in behind them once every block is done.
+            var midSpans = new List<(float d, float half, float back)>();
+            var heroBlocks = new List<(float d, int hash)>();
             for (var z = SegBegin(0f, 32f); z < segEnd; z += 32f)
             {
                 var block = Mathf.FloorToInt(z / 32f);
@@ -7786,34 +7806,49 @@ namespace RoadRage.UnityRemake
                         frontageLine: midLine, plotWidth: towerPlot, hash: towerHash);
                 midTower = ClearOfDecks(midTower);
                 if (midTower != null) placed++;
+                if (midTower != null && TryGetCombinedBounds(midTower, out var mBounds))
+                {
+                    var m = RoadSpan(mBounds, towerDistance);
+                    midSpans.Add((towerDistance, m.half, m.far));
+                }
 
                 // Third Tier: Hero Skyline Landmarks every 2 blocks
-                if (block % 2 == 0 && !FdrCity.NearBridge(z + 16f, midLine + 30f, 30f))
-                {
-                    var heroPool = GisPoolForRouteDistance(z + 180f, true);
-                    var heroName = heroPool[((towerHash >> 4) & 0x7fffffff) % heroPool.Length];
-                    var heroMat = ManhattanGisMaterial(heroName);
-                    var hero = PlaceBiomeModelOnRoad("ManhattanGIS", heroName, heroMat,
-                        z + 16f, midLine + 30f, 0.08f,
-                        new Vector3(0f, facing, 0f), Vector3.one,
-                        $"NYC Ground Hero Skyline {heroName}", enforceClearance: false);
-                    hero = ClearOfDecks(hero);
-                    if (hero != null)
-                    {
-                        WeatherWalls(hero, towerHash ^ 0x5bd1e995);
-                        if (TryGetCombinedBounds(hero, out var hBounds))
-                            hero.transform.position += Vector3.up *
-                                (RoadPath.Point(z + 16f, midLine + 66f, 0f).y + fdrCityY - hBounds.min.y - 0.06f);
-                        placed++;
-                    }
-                }
+                if (block % 2 == 0 && !FdrCity.NearBridge(z + 16f, midLine + 72f, 30f))
+                    heroBlocks.Add((z + 16f, towerHash));
+            }
+
+            // Landmarks run 28-78 m deep and up to 74 m long, so each stands clear behind every
+            // mid-block tower it lines up with, and the extruded city keeps off its ground.
+            var keepOut = new List<Rect>();
+            foreach (var (d, towerHash) in heroBlocks)
+            {
+                var heroPool = GisPoolForRouteDistance(d + 164f, true);
+                var heroName = heroPool[((towerHash >> 4) & 0x7fffffff) % heroPool.Length];
+                var hero = PlaceBiomeModelOnRoad("ManhattanGIS", heroName, ManhattanGisMaterial(heroName),
+                    d, midLine + 72f, 0.08f, new Vector3(0f, -90f, 0f), Vector3.one,
+                    $"NYC Ground Hero Skyline {heroName}", enforceClearance: false);
+                if (hero == null || !TryGetCombinedBounds(hero, out var hBounds)) continue;
+                var h = RoadSpan(hBounds, d);
+                // The deepest mid-block tower measured reached midLine + 39; towers in the next chunk are not known here.
+                var line = midLine + 42f;
+                foreach (var m in midSpans)
+                    if (Mathf.Abs(m.d - d) < m.half + h.half) line = Mathf.Max(line, m.back + 3f);
+                hero.transform.position += RoadPath.Right(d) * (line - h.near);
+                hero = ClearOfDecks(hero);
+                if (hero == null || !TryGetCombinedBounds(hero, out hBounds)) continue;
+                WeatherWalls(hero, towerHash ^ 0x5bd1e995);
+                var depth = h.far - h.near;
+                hero.transform.position += Vector3.up *
+                    (RoadPath.Point(d, line + depth * 0.5f, 0f).y + fdrCityY - hBounds.min.y - 0.06f);
+                keepOut.Add(Rect.MinMaxRect(d - h.half, line, d + h.half, line + depth));
+                placed++;
             }
 
             // The real city behind the corridor and across the river.
             var sea = RiverLevel((long)Mathf.Round(((segStart + segEnd) * 0.5f - GridRowOffset) / GridRowStep));
             if (float.IsNaN(sea)) sea = RoadPath.Point(segStart, 0f, 0f).y - 6.0f;
             var behind = new VillageMesh();
-            placed += FdrCity.BuildBehind(behind, segStart, segEnd, sea);
+            placed += FdrCity.BuildBehind(behind, segStart, segEnd, sea, keepOut);
             behind.Build(this);
 
             // Opposite shoreline & skyline across the river (side = -1):
@@ -7920,7 +7955,7 @@ namespace RoadRage.UnityRemake
             /// The real city behind the corridor and across the river: every footprint more than
             /// BehindCorridor from the drive whose centre falls in this chunk, as a box with a photo
             /// facade (the corridor had nothing behind it). None in the river or on a bridge's line.
-            public static int BuildBehind(VillageMesh mesh, float segStart, float segEnd, float seaLevel)
+            public static int BuildBehind(VillageMesh mesh, float segStart, float segEnd, float seaLevel, List<Rect> keepOut)
             {
                 if (!LoadFootprints()) return 0;
                 if (behind == null)
@@ -7946,11 +7981,18 @@ namespace RoadRage.UnityRemake
                     foreach (var (d, back) in Passes(centres[i], length, segStart, segEnd))
                     {
                         var ring = new Vector3[counts[i]];
+                        var area = new Rect(d, corners[starts[i]].y, 0f, 0f);
                         for (var k = 0; k < ring.Length; k++)
                         {
                             var c = corners[starts[i] + k];
-                            ring[k] = RoadPath.Point(d + (back ? -1f : 1f) * (c.x - centres[i]), c.y);
+                            var along = d + (back ? -1f : 1f) * (c.x - centres[i]);
+                            ring[k] = RoadPath.Point(along, c.y);
+                            area.xMin = Mathf.Min(area.xMin, along);
+                            area.xMax = Mathf.Max(area.xMax, along);
+                            area.yMin = Mathf.Min(area.yMin, c.y);
+                            area.yMax = Mathf.Max(area.yMax, c.y);
                         }
+                        if (keepOut.Exists(r => r.Overlaps(area))) continue;
                         // Height from the mean ground along the walls, walls down to the lowest point.
                         var low = float.PositiveInfinity;
                         var sum = 0f;
