@@ -5394,7 +5394,8 @@ namespace RoadRage.UnityRemake
         }
 
         private GameObject PlaceBuildingOnPlot(BuildingClass wanted, Material material, string label,
-            float distance, float side, float frontageLine, float plotWidth, int hash)
+            float distance, float side, float frontageLine, float plotWidth, int hash,
+            float maxDepth = float.PositiveInfinity)
         {
             var catalogue = BuildingCatalogue();
             var fitting = new List<BuildingEntry>();
@@ -5405,6 +5406,7 @@ namespace RoadRage.UnityRemake
                 // Usable if it can be brought within the plot without shrinking so far
                 // that it stops reading as a building.
                 if (entry.Width * MinPlotScale > plotWidth) continue;
+                if (entry.Depth * Mathf.Clamp(plotWidth / entry.Width, MinPlotScale, MaxPlotScale) > maxDepth) continue;
                 fitting.Add(entry);
                 // Scaling is uniform, so a 30 m block squeezed into a 14 m plot also lost half
                 // its height and its windows: FDR's street wall read as a row of dollhouses.
@@ -5459,6 +5461,16 @@ namespace RoadRage.UnityRemake
                 distance, side * (frontageLine + chosen.Depth * scale * 0.5f), 0f,
                 new Vector3(0f, facing, 0f), footprint, label, enforceClearance: false);
             if (model == null) return null;
+
+            // Width is the long side whichever local axis it lies on: a model whose long side
+            // came out across the street reached 47 m back, into the avenue behind.
+            if (TryGetCombinedBounds(model, out var turned))
+            {
+                var right = RoadPath.Right(distance);
+                var across = Mathf.Abs(right.x) * turned.extents.x + Mathf.Abs(right.z) * turned.extents.z;
+                var alongRoad = Mathf.Abs(right.z) * turned.extents.x + Mathf.Abs(right.x) * turned.extents.z;
+                if (alongRoad < across * 0.98f) model.transform.RotateAround(turned.center, Vector3.up, 90f);
+            }
 
             // Ground it, then set the street-facing face exactly on the frontage line so
             // the whole block shares one facade.
@@ -7617,6 +7629,9 @@ namespace RoadRage.UnityRemake
             const float serviceRoadWidth = 13.0f;
             var cityKerb = kerbEdge + serviceRoadWidth;
             var fdrFrontageSetback = cityKerb + 5.6f;
+            // Parallel avenue, 20.4 m wide at cityKerb + 45; the towers start past its far sidewalk.
+            var avenueNear = cityKerb + 45.0f - 10.2f;
+            var midLine = cityKerb + 45.0f + 10.2f + 3.0f;
             const float fdrCityY = -0.75f;
 
             // FDR Highway low-viaduct parapet + railing + piers on side = +1,
@@ -7755,7 +7770,8 @@ namespace RoadRage.UnityRemake
                     var frontDistance = z + 16.0f;
                     var frontage = ClearOfDecks(PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
                         "NYC Ground Street Frontage", frontDistance, side,
-                        frontageLine: fdrFrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash));
+                        frontageLine: fdrFrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash,
+                        maxDepth: avenueNear - 3.0f - fdrFrontageSetback));
                     if (frontage != null) placed++;
                     BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, 17));
                 }
@@ -7764,21 +7780,21 @@ namespace RoadRage.UnityRemake
                 var towerDistance = z + 16f + ((frontageHash >> 5) % 5) - 2f;
                 var towerHash = BlockHash(block * 19 + 3, 3);
                 var towerPlot = 26f + (towerHash >> 3 & 0x7fffffff) % 3 * 2f;
-                var midTower = FdrCity.NearBridge(towerDistance, fdrFrontageSetback + 28f + towerPlot * 0.5f, towerPlot * 0.5f) ? null
+                var midTower = FdrCity.NearBridge(towerDistance, midLine + towerPlot * 0.5f, towerPlot * 0.5f) ? null
                     : PlaceBuildingOnPlot(BuildingClass.MidBlock, FacadeMaterial(towerHash + 2),
                         "NYC Ground Midtown Skyscraper", towerDistance, side,
-                        frontageLine: fdrFrontageSetback + 28f, plotWidth: towerPlot, hash: towerHash);
+                        frontageLine: midLine, plotWidth: towerPlot, hash: towerHash);
                 midTower = ClearOfDecks(midTower);
                 if (midTower != null) placed++;
 
                 // Third Tier: Hero Skyline Landmarks every 2 blocks
-                if (block % 2 == 0 && !FdrCity.NearBridge(z + 16f, fdrFrontageSetback + 58f, 30f))
+                if (block % 2 == 0 && !FdrCity.NearBridge(z + 16f, midLine + 30f, 30f))
                 {
                     var heroPool = GisPoolForRouteDistance(z + 180f, true);
                     var heroName = heroPool[((towerHash >> 4) & 0x7fffffff) % heroPool.Length];
                     var heroMat = ManhattanGisMaterial(heroName);
                     var hero = PlaceBiomeModelOnRoad("ManhattanGIS", heroName, heroMat,
-                        z + 16f, fdrFrontageSetback + 58f, 0.08f,
+                        z + 16f, midLine + 30f, 0.08f,
                         new Vector3(0f, facing, 0f), Vector3.one,
                         $"NYC Ground Hero Skyline {heroName}", enforceClearance: false);
                     hero = ClearOfDecks(hero);
@@ -7787,7 +7803,7 @@ namespace RoadRage.UnityRemake
                         WeatherWalls(hero, towerHash ^ 0x5bd1e995);
                         if (TryGetCombinedBounds(hero, out var hBounds))
                             hero.transform.position += Vector3.up *
-                                (RoadPath.Point(z + 16f, fdrFrontageSetback + 94f, 0f).y + fdrCityY - hBounds.min.y - 0.06f);
+                                (RoadPath.Point(z + 16f, midLine + 66f, 0f).y + fdrCityY - hBounds.min.y - 0.06f);
                         placed++;
                     }
                 }
