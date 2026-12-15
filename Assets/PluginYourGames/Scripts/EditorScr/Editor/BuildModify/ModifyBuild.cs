@@ -136,7 +136,9 @@ namespace YG.EditorScr.BuildModify
             {
                 ModifyIndex(buildPath);
 #if UNITY_EDITOR_WIN
-                Process.Start("explorer.exe", buildPath.Replace("/", "\\"));
+                // A Windows build's path is the .exe itself: explorer would launch the game.
+                if (Directory.Exists(buildPath))
+                    Process.Start("explorer.exe", buildPath.Replace("/", "\\"));
 #endif
             }
         }
