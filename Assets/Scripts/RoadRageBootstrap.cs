@@ -5466,7 +5466,10 @@ namespace RoadRage.UnityRemake
             {
                 var roadRight = RoadPath.Right(distance);
                 var roadCenter = RoadPath.Point(distance, 0f, 0f);
+                var roadAhead = Vector3.Cross(roadRight, Vector3.up);
                 var nearest = float.PositiveInfinity;
+                var back = float.PositiveInfinity;
+                var ahead = float.NegativeInfinity;
                 for (var x = -1; x <= 1; x += 2)
                 for (var y = -1; y <= 1; y += 2)
                 for (var z = -1; z <= 1; z += 2)
@@ -5474,8 +5477,14 @@ namespace RoadRage.UnityRemake
                     var corner = bounds.center + Vector3.Scale(bounds.extents, new Vector3(x, y, z));
                     var projection = Vector3.Dot(corner - roadCenter, roadRight) * side;
                     nearest = Mathf.Min(nearest, projection);
+                    var along = Vector3.Dot(corner - roadCenter, roadAhead);
+                    back = Mathf.Min(back, along);
+                    ahead = Mathf.Max(ahead, along);
                 }
-                model.transform.position += roadRight * (side * (frontageLine - nearest));
+                // Centred on its plot along the road too: some models' pivots sit metres off
+                // their middle, which left a gap on one side of the plot and an overlap on the other.
+                model.transform.position += roadRight * (side * (frontageLine - nearest))
+                                            - roadAhead * ((back + ahead) * 0.5f);
 
                 if (TryGetCombinedBounds(model, out bounds))
                 {
@@ -5512,6 +5521,9 @@ namespace RoadRage.UnityRemake
         }
 
         private const float FrontageSetback = 23f;
+        /// A city block along the road (both cities step in 32 m), and a hair over so
+        /// neighbouring buildings' side walls overlap instead of leaving a slit.
+        private const float StreetWallPlot = 32.4f;
 
         private static bool ClassUsableFor(BuildingClass entry, BuildingClass wanted) =>
             entry != BuildingClass.NotABuilding;
@@ -7600,7 +7612,9 @@ namespace RoadRage.UnityRemake
             tunnels.Build(this);
 
             var kerbEdge = RoadPath.HalfWidth + 1.2f;
-            var serviceRoadWidth = 20.0f;
+            // Esplanade (6 m) plus a two-lane service street: a 20 m strip here stood the
+            // city's street wall 26 m back from the drive, behind a plain of paving.
+            const float serviceRoadWidth = 13.0f;
             var cityKerb = kerbEdge + serviceRoadWidth;
             var fdrFrontageSetback = cityKerb + 5.6f;
             const float fdrCityY = -0.75f;
@@ -7635,7 +7649,7 @@ namespace RoadRage.UnityRemake
                 for (var dash = 2f; dash < 15f; dash += 6f)
                 {
                     PrimitiveOnRoad(PrimitiveType.Cube, "Service Road Lane Dash",
-                        pz + dash, kerbEdge + 13.0f, fdrCityY - 0.07f,
+                        pz + dash, kerbEdge + 6.0f + (serviceRoadWidth - 6.0f) * 0.5f, fdrCityY - 0.07f,
                         new Vector3(0.16f, 0.02f, 2.8f), materials["CS Bus White"], Vector3.zero, false);
                 }
                 // Parallel Manhattan Avenue between Frontage blocks and MidBlock skyscrapers
@@ -7736,34 +7750,14 @@ namespace RoadRage.UnityRemake
                 // Keep frontage plots strictly inside [z, z + 32] so cross-streets stay 100% open
                 if (!FdrCity.NearBridge(z + 16f, fdrFrontageSetback + 14f, 18f))
                 {
-                    if ((frontageHash & 3) < 2)
-                    {
-                        var hashA = BlockHash(block * 17 + 3, 11);
-                        var hashB = BlockHash(block * 29 + 9, 23);
-                        var plotA = 14.2f + (hashA & 3) * 0.35f;
-                        var plotB = 14.2f + (hashB & 3) * 0.35f;
-                        var frontA = ClearOfDecks(PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(hashA),
-                            "NYC Ground Street Frontage A", z + 8.0f, side,
-                            frontageLine: fdrFrontageSetback, plotWidth: plotA, hash: hashA));
-                        if (frontA != null) placed++;
-                        BuildStorefrontAwning(frontA, z + 8.0f, side, hashA);
-
-                        var frontB = ClearOfDecks(PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(hashB),
-                            "NYC Ground Street Frontage B", z + 24.0f, side,
-                            frontageLine: fdrFrontageSetback, plotWidth: plotB, hash: hashB));
-                        if (frontB != null) placed++;
-                        BuildStorefrontAwning(frontB, z + 24.0f, side, hashB);
-                    }
-                    else
-                    {
-                        var frontDistance = z + 16.0f;
-                        var frontagePlot = 26f + (frontageHash >> 3 & 0x7fffffff) % 3 * 2f;
-                        var frontage = ClearOfDecks(PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
-                            "NYC Ground Street Frontage", frontDistance, side,
-                            frontageLine: fdrFrontageSetback, plotWidth: frontagePlot, hash: frontageHash));
-                        if (frontage != null) placed++;
-                        BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, 17));
-                    }
+                    // One building per block: 16 m half-plots fit only five catalogue
+                    // buildings, so the same three came round again and again.
+                    var frontDistance = z + 16.0f;
+                    var frontage = ClearOfDecks(PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
+                        "NYC Ground Street Frontage", frontDistance, side,
+                        frontageLine: fdrFrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash));
+                    if (frontage != null) placed++;
+                    BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, 17));
                 }
 
                 // Second Tier: Mid-Block 3D Skyscrapers & Towers behind the parallel Manhattan Avenue
@@ -10513,82 +10507,10 @@ namespace RoadRage.UnityRemake
                 new Color(1f, 0.94f, 0.82f), 16f, 9f);
         }
 
-        /// An open plaza where a frontage building would have stood.
-        ///
-        /// The variety work gives the street more meshes and more colours, but a canyon
-        /// with no break in it still reads as a corridor - so every seventh block on a
-        /// side stops building and opens out instead. Paving back to the facade line,
-        /// trees and benches around the edge, a fountain in the middle.
-        ///
-        /// Everything here is a primitive or a prop already in the biome, and the paving
-        /// sits at the sidewalk's own height rather than the road's, so a plaza cannot
-        /// float or sink where the two differ.
-        private void BuildManhattanPlaza(float distance, float side, int block)
-        {
-            const float pavingHeight = 0.07f;
-            const float depth = 17f;
-            const float width = 20f;
-            // Centre of the plot, measured from the kerb back to behind the facade line.
-            var centreLateral = side * (RoadPath.HalfWidth + RoadPath.ShoulderWidth + depth * 0.5f);
-
-            PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Plaza Paving", distance, centreLateral,
-                pavingHeight, new Vector3(depth, 0.14f, width), materials["Sidewalk"],
-                Vector3.zero, false);
-
-            // Fountain: a basin and a plinth. Two cylinders read as one from a car, and
-            // the biome has nothing else with a curve in it at street level.
-            var stone = materials["City Concrete"];
-            PrimitiveOnRoad(PrimitiveType.Cylinder, "Manhattan Plaza Fountain", distance,
-                centreLateral, pavingHeight + 0.45f, new Vector3(6.5f, 0.45f, 6.5f), stone,
-                Vector3.zero, false);
-            PrimitiveOnRoad(PrimitiveType.Cylinder, "Manhattan Plaza Fountain", distance,
-                centreLateral, pavingHeight + 1.5f, new Vector3(1.6f, 1.1f, 1.6f), stone,
-                Vector3.zero, false);
-
-            // Trees and benches around the edge, on the block hash so a plaza is the same
-            // every time its chunk is rebuilt.
-            var props = materials["City Props"];
-            for (var i = 0; i < 4; i++)
-            {
-                var along = distance + (i < 2 ? -1f : 1f) * (width * 0.32f);
-                var across = centreLateral + side * (i % 2 == 0 ? -depth * 0.3f : depth * 0.3f);
-
-                var tree = PlaceBiomeModelOnRoad("Buildings", "NYC/tree",
-                    (i & 1) == 0 ? materials["CS Tree Autumn"] : materials["CS Tree Golden"], along, across, pavingHeight,
-                    new Vector3(0f, (BlockHash(block, i * 13) & 0x7fffffff) % 360, 0f), Vector3.one,
-                    "Manhattan Plaza Tree", false);
-                if (tree != null)
-                    NormalizeModelHeight(tree, 6.5f + (BlockHash(block, i * 7) & 0x7fffffff) % 3, pavingHeight);
-
-                var bench = PlaceBiomeModelOnRoad("Buildings", "DemoCity/bench", props,
-                    along, across - side * 2.6f, pavingHeight,
-                    new Vector3(0f, side > 0f ? -90f : 90f, 0f), Vector3.one,
-                    "Manhattan Plaza Bench", false);
-                if (bench != null) NormalizeModelHeight(bench, 1.0f, pavingHeight);
-            }
-
-            // Lamps at the two street-side corners, matching the avenue's own lighting so
-            // a plaza is not a dark hole in a lit street.
-            for (var corner = -1; corner <= 1; corner += 2)
-            {
-                var lampAlong = distance + corner * width * 0.4f;
-                var lampAcross = side * 17.5f;
-                var lamp = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/lampost2",
-                    materials["City Asphalt Trim"], lampAlong, lampAcross, pavingHeight,
-                    new Vector3(0f, side > 0f ? -90f : 90f, 0f), Vector3.one, "NYC Street Lamp");
-                if (lamp != null)
-                {
-                    NormalizeModelHeight(lamp, 7.5f, pavingHeight);
-                    CreateLocalLight(RoadPath.Point(lampAlong, lampAcross, 6.8f),
-                        new Color(1f, 0.95f, 0.85f), 8f, 14f);
-                }
-            }
-        }
-
         /// Per-chunk tallies for the city builder, so a run says what it built instead of
         /// leaving it to be judged from a screenshot. Three rounds of "is it there?" went
         /// by on guesswork; a count is two lines and settles it.
-        private int builtSkybridges, builtPlazas, builtFrontages, tintedWalls;
+        private int builtSkybridges, builtFrontages, tintedWalls;
 
         /// Dresses a Manhattan avenue or FDR Drive waterfront corridor with the exported Epic Games
         /// CitySample (The Matrix Awakens NYC) street-level kit, including continuous 3D SM_Sidewalk_6_3_A
@@ -10757,7 +10679,7 @@ namespace RoadRage.UnityRemake
         private void BuildCyberSprawl()
         {
             Random.InitState(41903 ^ chunkSeed);
-            builtSkybridges = builtPlazas = builtFrontages = tintedWalls = 0;
+            builtSkybridges = builtFrontages = tintedWalls = 0;
 
             // Dress the Manhattan avenue and sidewalks with the Epic Games CitySample NYC
             // street-level kit using irregular, non-repeating spacing.
@@ -10785,52 +10707,14 @@ namespace RoadRage.UnityRemake
                     var frontDistance = z + (side > 0 ? 4f : -5f);
 
                     var frontageHash = BlockHash(block * 11 + (side > 0 ? 0 : 5), side * 7);
-                    var frontagePlot = 30f + (frontageHash >> 3 & 0x7fffffff) % 7 * 2f;
+                    // At least the 32 m block, so neighbours meet in one street wall.
+                    var frontagePlot = StreetWallPlot + (frontageHash >> 3 & 0x7fffffff) % 3 * 2f;
 
-                    if ((block + (side > 0 ? 0 : 3)) % 8 == 4)
-                    {
-                        BuildManhattanPlaza(frontDistance, side, block);
-                        builtPlazas++;
-                        continue;
-                    }
-
-                    // Alternate between plot-fitted 3D catalogue buildings (48 sculpted NYC/VRBN/Hero buildings)
-                    // and direct district-specific VRBN 2K photogrammetry & Hero Landmark meshes flush with the sidewalk.
-                    GameObject frontage = null;
-                    if ((block + (side > 0 ? 0 : 1)) % 3 == 1)
-                    {
-                        var pool = GisPoolForRouteDistance(z, false);
-                        var meshName = pool[(frontageHash & 0x7fffffff) % pool.Length];
-                        var gisMat = ManhattanGisMaterial(meshName);
-                        frontage = PlaceBiomeModelOnRoad("ManhattanGIS", meshName, gisMat,
-                            frontDistance, side * (FrontageSetback + 14f), 0.08f,
-                            new Vector3(0f, facing, 0f), Vector3.one,
-                            $"ManhattanGIS District Building {meshName}", enforceClearance: false);
-                        if (frontage != null && TryGetCombinedBounds(frontage, out var fBounds))
-                        {
-                            var roadRight = RoadPath.Right(frontDistance);
-                            var roadCenter = RoadPath.Point(frontDistance, 0f, 0f);
-                            var nearest = float.PositiveInfinity;
-                            for (var cx = -1; cx <= 1; cx += 2)
-                            for (var cy = -1; cy <= 1; cy += 2)
-                            for (var cz = -1; cz <= 1; cz += 2)
-                            {
-                                var corner = fBounds.center + Vector3.Scale(fBounds.extents, new Vector3(cx, cy, cz));
-                                var proj = Vector3.Dot(corner - roadCenter, roadRight) * side;
-                                nearest = Mathf.Min(nearest, proj);
-                            }
-                            frontage.transform.position += roadRight * (side * (FrontageSetback - nearest));
-                            if (TryGetCombinedBounds(frontage, out fBounds))
-                                frontage.transform.position += Vector3.up *
-                                    (RoadPath.Point(frontDistance, 0f, 0f).y - fBounds.min.y + 0.08f);
-                        }
-                    }
-                    else
-                    {
-                        frontage = PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
-                            "NYC Street Frontage", frontDistance, side,
-                            frontageLine: FrontageSetback, plotWidth: frontagePlot, hash: frontageHash);
-                    }
+                    // Always plot-fitted: district models keep their own width, which left gaps
+                    // in the street wall (they still stand behind it as heroes).
+                    var frontage = PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
+                        "NYC Street Frontage", frontDistance, side,
+                        frontageLine: FrontageSetback, plotWidth: frontagePlot, hash: frontageHash);
                     if (frontage != null) builtFrontages++;
 
                     BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, side * 17));
@@ -10875,7 +10759,7 @@ namespace RoadRage.UnityRemake
             }
 
             Debug.Log($"RR_CITY chunk built {builtFrontages} frontage(s), {builtSkybridges} " +
-                      $"skybridge(s), {builtPlazas} plaza(s), {tintedWalls} tinted wall material(s)");
+                      $"skybridge(s), {tintedWalls} tinted wall material(s)");
         }
 
         /// Cyberpunk and DemoCity street clutter dressed onto NEON CITY's sidewalks.
@@ -14735,6 +14619,8 @@ namespace RoadRage.UnityRemake
                 // recycles ahead of the player anyway, so a car placed at 1.4 km still
                 // arrives; it just arrives spread out.
                 955f, 1050f, 1150f, 1255f, 1365f, 1480f,
+                // City roads only (carsOnly below): more cars, still further out.
+                1590f, 1700f, 1815f, 1930f, 2050f, 2170f, 2290f, 2410f,
             };
             var distances = new float[forwardSpread.Length];
             for (var i = 0; i < forwardSpread.Length; i++) distances[i] = startDistance + forwardSpread[i];
@@ -14743,17 +14629,19 @@ namespace RoadRage.UnityRemake
             {
                 -0.85f, 0.2f, -0.5f, 0.5f, -0.2f, 0.85f, -0.85f, 0.2f, -0.5f, 0.5f, -0.2f, 0.85f,
                 0.5f, -0.85f, 0.2f, -0.5f, 0.85f, -0.2f,
+                -0.5f, 0.2f, -0.85f, 0.85f, -0.2f, 0.5f, -0.5f, 0.2f,
             };
             // Twelve cars on a six-lane highway is traffic; the same twelve on a two-lane
             // country road is a wall you cannot get through. Scale with the carriageway.
             var laneCount = LaneCountFor(BiomeIndexAt(startDistance));
-            var trafficCount = Mathf.RoundToInt(lanes.Length * TrafficScaleFor(laneCount));
+            // Commercial vehicles are banned from FDR Drive and Manhattan's avenues: cars
+            // only, and more of them, as city traffic is.
+            var carsOnly = BiomeIndexAt(startDistance) == FdrDriveIndex || biomeName == "MANHATTAN";
+            var trafficCount = carsOnly ? lanes.Length : Mathf.RoundToInt(BaseTrafficSlots * TrafficScaleFor(laneCount));
             var brutes = 0;
             var enforcers = 0;
             var cabs = 0;
             var rodinSpawned = 0;
-            // Commercial vehicles are banned from FDR Drive: cars only.
-            var carsOnly = BiomeIndexAt(startDistance) == FdrDriveIndex;
             for (var i = 0; i < Mathf.Min(distances.Length, trafficCount); i++)
             {
                 var direction = lanes[i] < 0f ? 1f : -1f;
@@ -14808,7 +14696,7 @@ namespace RoadRage.UnityRemake
                 var tint = role == TrafficCarController.VehicleRole.LogTruck
                     ? LogTruckPaints[i % LogTruckPaints.Length]
                     : palette[i % palette.Length];
-                var isCab = (biomeName == "MANHATTAN" || carsOnly)
+                var isCab = carsOnly
                             && role == TrafficCarController.VehicleRole.Standard
                             && offence == TrafficCarController.Offence.None
                             && i % 3 == 0;
@@ -14870,6 +14758,8 @@ namespace RoadRage.UnityRemake
 
         private const string SpecialVehiclePrefix = "special_";
         private const int UsExtraCars = 4;
+        /// Traffic slots on every road but the cities', which use the whole spread.
+        private const int BaseTrafficSlots = 18;
 
         /// The post van and bus hold everyone up; the ambulance and fire engine run with blue
         /// lights and a horn.
