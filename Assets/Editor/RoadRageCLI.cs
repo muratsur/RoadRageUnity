@@ -69,14 +69,15 @@ namespace RoadRage.Editor
                 options = BuildOptions.None,
             };
 
-            // A phone build ships what a clean clone has, at phone texture sizes: the
-            // git-ignored TestAssets (1.2 GB of local Rodin experiments under Resources)
-            // are parked outside Resources, no texture is bigger than PhoneTextureSize, and
-            // meshes drop the vertex data no shader in the build reads (Optimize Mesh Data).
+            // Every build ships what a clean clone has: the git-ignored TestAssets (1.2 GB of
+            // local Rodin experiments under Resources) are parked outside Resources.
+            var parked = AssetDatabase.IsValidFolder(TestAssets) &&
+                         string.IsNullOrEmpty(AssetDatabase.MoveAsset(TestAssets, ParkedTestAssets));
+            // A phone build also has phone texture sizes: no texture is bigger than
+            // PhoneTextureSize, and meshes drop the vertex data no shader in the build reads
+            // (Optimize Mesh Data).
             var phone = target == BuildTarget.iOS || target == BuildTarget.Android;
             var stripMeshes = PlayerSettings.stripUnusedMeshComponents;
-            var parked = phone && AssetDatabase.IsValidFolder(TestAssets) &&
-                         string.IsNullOrEmpty(AssetDatabase.MoveAsset(TestAssets, ParkedTestAssets));
             if (phone)
             {
                 EditorUserBuildSettings.overrideMaxTextureSize = PhoneTextureSize;
