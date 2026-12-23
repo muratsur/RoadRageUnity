@@ -1,4 +1,5 @@
 ﻿<Solution>
+  <Project Path="DynamicWeatherSystem.Runtime.csproj" />
   <Project Path="Utilities.Editor.csproj" />
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Utilities.Inputs.csproj" />
@@ -15,7 +16,12 @@
   <Project Path="Utilities.Extensions.csproj" />
   <Project Path="Utilities.Test.Editor.csproj" />
   <Project Path="Utilities.csproj" />
+  <Project Path="DynamicWeatherSystem.Editor.csproj" />
+  <Project Path="Mrtsrnlr.Comunitycloudgltfast.csproj" />
   <Project Path="PrimeTween.Installer.csproj" />
+  <Project Path="Mrtsrnlr.Comunitycloudgltfast.Editor.Tests.csproj" />
   <Project Path="FMODUnityResonanceEditor.csproj" />
+  <Project Path="Mrtsrnlr.Comunitycloudgltfast.Tests.csproj" />
   <Project Path="Utilities.Inputs.Editor.csproj" />
+  <Project Path="Mrtsrnlr.Comunitycloudgltfast.Editor.csproj" />
 </Solution>

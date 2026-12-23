@@ -206,12 +206,12 @@ namespace RoadRage.UnityRemake
 
         private void Update()
         {
-            if (TrafficCarController.PlayerDistance - transform.position.z > ClearBehindPlayer)
+            if (TrafficCarController.PlayerDistance - RoadPath.StationNear(transform.position, TrafficCarController.PlayerDistance) > ClearBehindPlayer)
             {
                 Destroy(gameObject);
                 return;
             }
-            var ground = RoadPath.CenterY(transform.position.z) + RoadLift;
+            var ground = RoadPath.CenterY(RoadPath.StationNear(transform.position, TrafficCarController.PlayerDistance)) + RoadLift;
             if (velocity == Vector3.zero) return;
             velocity.y -= Gravity * Time.deltaTime;
             transform.position += velocity * Time.deltaTime;
@@ -262,7 +262,7 @@ namespace RoadRage.UnityRemake
         // After the car has moved this frame.
         private void LateUpdate()
         {
-            if (TrafficCarController.PlayerDistance - transform.position.z > ClearBehindPlayer)
+            if (TrafficCarController.PlayerDistance - RoadPath.StationNear(transform.position, TrafficCarController.PlayerDistance) > ClearBehindPlayer)
             {
                 if (flying) Destroy(gameObject);
                 return;
@@ -284,7 +284,7 @@ namespace RoadRage.UnityRemake
                 return;
             }
             if (velocity == Vector3.zero) return;
-            var ground = RoadPath.CenterY(transform.position.z);
+            var ground = RoadPath.CenterY(RoadPath.StationNear(transform.position, TrafficCarController.PlayerDistance));
             velocity.y -= Gravity * Time.deltaTime;
             transform.position += velocity * Time.deltaTime;
             transform.Rotate(spin * Time.deltaTime, Space.World);

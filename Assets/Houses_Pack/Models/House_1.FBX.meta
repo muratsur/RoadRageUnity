@@ -1,5 +1,12 @@
 fileFormatVersion: 2
 guid: 28d592096e7e76148945c98658a6c011
+AssetOrigin:
+  serializedVersion: 1
+  productId: 42717
+  packageName: Town Houses Pack
+  packageVersion: 1.2
+  assetPath: Assets/Houses_Pack/Models/House_1.FBX
+  uploadId: 79414
 ModelImporter:
   serializedVersion: 24501
   internalIDToNameTable:
@@ -224,7 +231,7 @@ ModelImporter:
   meshes:
     lODScreenPercentages: []
     globalScale: 1
-    meshCompression: 0
+    meshCompression: 2
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1
@@ -301,10 +308,3 @@ ModelImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 42717
-  packageName: Town Houses Pack
-  packageVersion: 1.2
-  assetPath: Assets/Houses_Pack/Models/House_1.FBX
-  uploadId: 79414

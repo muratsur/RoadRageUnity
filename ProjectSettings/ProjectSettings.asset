@@ -515,6 +515,9 @@ PlayerSettings:
   - m_BuildTarget: Standalone
     m_StaticBatching: 1
     m_DynamicBatching: 0
+  - m_BuildTarget: iPhone
+    m_StaticBatching: 1
+    m_DynamicBatching: 0
   m_BuildTargetShaderSettings: []
   m_BuildTargetGraphicsJobs:
   - m_BuildTarget: MacStandaloneSupport
@@ -874,7 +877,7 @@ PlayerSettings:
     WebGL: UNITY_POST_PROCESSING_STACK_V2;PLUGIN_YG_2;TMP_YG2;NJSON_YG2
     Windows Store Apps: PLUGIN_YG_2;TMP_YG2;NJSON_YG2
     XboxOne: UNITY_POST_PROCESSING_STACK_V2;PLUGIN_YG_2;TMP_YG2;NJSON_YG2
-    iPhone: UNITY_POST_PROCESSING_STACK_V2;PLUGIN_YG_2;TMP_YG2;NJSON_YG2
+    iPhone: UNITY_POST_PROCESSING_STACK_V2;PLUGIN_YG_2;TMP_YG2;NJSON_YG2;UNITY_PIPELINE_URP;SENTIS_ANALYTICS_ENABLED
     tvOS: UNITY_POST_PROCESSING_STACK_V2;PLUGIN_YG_2;TMP_YG2;NJSON_YG2
   additionalCompilerArguments: {}
   platformArchitecture: {}

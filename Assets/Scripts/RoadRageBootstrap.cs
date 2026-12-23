@@ -262,7 +262,7 @@ namespace RoadRage.UnityRemake
         }
     }
 
-    public sealed class RoadRageBootstrap : MonoBehaviour
+    public sealed partial class RoadRageBootstrap : MonoBehaviour
     {
         private const float RoadWidth = RoadPath.Width;
         private const float WorldLength = RoadPath.Length;
@@ -297,6 +297,7 @@ namespace RoadRage.UnityRemake
             }
 
             public int Count => inner.Count;
+            public Dictionary<string,Material>.ValueCollection Values => inner.Values;
             public bool ContainsKey(string key) => inner.ContainsKey(key);
             public bool TryGetValue(string key, out Material mat) => inner.TryGetValue(key, out mat);
             public void Clear()
@@ -336,7 +337,7 @@ namespace RoadRage.UnityRemake
 		private DayTime dayTime = DayTime.Midday;
 
 		/// Weather, and on the B500 the time of day, for the HUD readout.
-		public string ConditionsLabel => RoadPath.Route != null
+		public string ConditionsLabel => IsNewYork ? $"{(int)cityHour:00}:{(int)(cityHour*60)%60:00}  |  {WeatherSystem.Label(activeWeather)}" : RoadPath.Route != null
 			? $"{DayTimeLabel(dayTime)}  |  {WeatherSystem.Label(activeWeather)}"
 			: WeatherSystem.Label(activeWeather);
 
@@ -514,6 +515,8 @@ namespace RoadRage.UnityRemake
             ShadowsDisabled = HasCommandLineFlag("-noshadows");
             ChaseCamera.LogCamera = HasCommandLineFlag("-camlog");
             ChaseCamera.Aerial = HasCommandLineFlag("-aerial");
+            ChaseCamera.ServiceView = HasCommandLineFlag("-serviceview") && !string.IsNullOrEmpty(CommandLineValue("-shot="));
+            ChaseCamera.LampView = ChaseCamera.ServiceView && HasCommandLineFlag("-lampview");
             var cinematic = HasCommandLineFlag("-cinematic");
             ArcadeCarController.CinematicPilot = cinematic;
             RoadRageHUD.HideForCapture = HasCommandLineFlag("-cleanshot") || cinematic;
@@ -564,7 +567,7 @@ namespace RoadRage.UnityRemake
             streetLife = gameObject.AddComponent<StreetLife>();
             // Desktop-only street dressing, and switchable like -nobloom so its cost can be
             // measured rather than assumed.
-            pedestriansOn = false;
+            pedestriansOn = !HasCommandLineFlag("-nopedestrians");
             var particleMaterial = Resources.Load<Material>("WeatherParticle");
             if (particleMaterial == null)
             {
@@ -721,6 +724,11 @@ namespace RoadRage.UnityRemake
             }
             liveChunks.Clear();
             ForgetFdrBridges(null);
+            ResetMarineTraffic();
+            ResetServiceRoad();
+            ResetRoadWater();
+            TrafficCarController.CityTraffic=false;
+            TrafficCarController.CityRush=0;
             stale.Clear();
 
             // 2. Destroy old Sun and Post-Processing Volumes
@@ -799,6 +807,7 @@ namespace RoadRage.UnityRemake
                 var reloadLateral = (reloadLaneCount == 1 ? 1.2f : 2.25f) * RoadPath.DriveSide;
                 if (controller != null)
                 {
+                    controller.ResetStreets();
                     controller.RoadDistance = startDistance + 5f;
                     controller.LateralOffset = reloadLateral;
                     controller.SpeedKph = 0f;
@@ -889,6 +898,7 @@ namespace RoadRage.UnityRemake
 
 		private void Update()
 		{
+            if (biomeName == Biomes[8]) UpdateParkSignals();
 			if (car != null)
 			{
 				var controller = car.GetComponent<ArcadeCarController>();
@@ -896,8 +906,10 @@ namespace RoadRage.UnityRemake
 				{
 					TrafficCarController.PlayerDistance = controller.RoadDistance;
 					UpdateStreaming(controller.RoadDistance);
+                    UpdateServiceRoad(controller.RoadDistance);
 					AnnouncePlaces(controller.RoadDistance);
 					BlendZoneLighting(controller.RoadDistance);
+                    if (IsNewYork) CityWeatherFX(controller.SpeedKph);
 					EscalateTraffic();
 					TryStageHitAndRun(controller.SpeedKph);
 					// Four per object is the renderer's limit; a dozen in play is already
@@ -921,7 +933,9 @@ namespace RoadRage.UnityRemake
 			// Street life is the only thing that moves on the Manhattan pavement. Resolved
 			// every frame so a biome switch cannot leave walkers standing in the wrong city.
 			if (streetLife != null)
-				streetLife.On = false;
+				streetLife.On = pedestriansOn && (biomeName == Biomes[FdrDriveIndex] ||
+                    biomeName == Biomes[8] && parkAvenue != null);
+            if (IsNewYork) UpdateShopReflections();
 		}
 
 		private void DeveloperHotkeys()
@@ -1174,6 +1188,12 @@ namespace RoadRage.UnityRemake
 
         private void BuildMaterials()
         {
+            if (IsNewYork) { CreateServiceSignals(); StartCityClock(); }
+            if (IsNewYork)
+            {
+                CreateParkSignalMaterials();
+                CreateStoreMaterials();
+            }
             // Dry-road caches are keyed by material name and rebuilt here. If they carried
             // over from the previous biome's materials, ApplyRoadWetness would restore stale
             // colours/smoothness to the fresh materials.
@@ -1526,11 +1546,7 @@ namespace RoadRage.UnityRemake
             }
 
             // 14 vrbn_studios 2048x2048 Photogrammetry 3D USA/NYC Building Materials (BC + NM + EM)
-            foreach (var vrbnId in new[]
-            {
-                "00004", "00009", "00024", "00083", "00188", "00274", "00275",
-                "00276", "00286", "00287", "00288", "00904", "00905", "00906"
-            })
+            foreach (var vrbnId in VrbnFacadeIds)
             {
                 var bcTex = Resources.Load<Texture2D>($"Biomes/ManhattanGIS/VRBN/T_VRBN_{vrbnId}_BC");
                 var nmTex = Resources.Load<Texture2D>($"Biomes/ManhattanGIS/VRBN/T_VRBN_{vrbnId}_NM");
@@ -1757,6 +1773,95 @@ namespace RoadRage.UnityRemake
             BuildLayaMaterials();
             BuildDecalMaterials();
             BuildSplatMaterials();
+            if (biomeName == Biomes[8] || biomeName == Biomes[FdrDriveIndex])
+                BuildNewYorkSurfaces();
+        }
+
+        private static readonly string[] VrbnFacadeIds =
+        {
+            "00004", "00009", "00024", "00083", "00188", "00274", "00275",
+            "00276", "00286", "00287", "00288", "00904", "00905", "00906"
+        };
+
+        private enum NySurface { Road, Atlas, Photo, Shop, Scanned, StreetPhoto }
+
+        private void BuildNewYorkSurfaces()
+        {
+            if (biomeName == Biomes[8] && ManhattanDaylight) ApplyManhattanDaylightMaterials();
+            var foam=Resources.Load<Shader>("HarborFoam");
+            if (foam && foam.isSupported)
+            {
+                var wake=new Material(foam) { name="Harbor Foam" };
+                wake.SetFloat("_Night",ManhattanNight ? 1 : ManhattanGoldenHour ? .32f : 0);
+                materials["Harbor Foam"]=wake;
+            }
+            var waterShader=Resources.Load<Shader>("HarborWater");
+            materials["Harbor Water"]=waterShader && waterShader.isSupported
+                ? new Material(waterShader) { name="Harbor Water" } : materials["Mosel Water"];
+            if (materials["Harbor Water"].HasProperty("_Night"))
+                materials["Harbor Water"].SetFloat("_Night",ManhattanNight ? 1 : ManhattanGoldenHour ? .32f : 0);
+            var shader = Resources.Load<Shader>("NYCSurface");
+            if (shader == null || !shader.isSupported)
+            {
+                Debug.LogWarning("NYCSurface unavailable, keeping standard Lit materials.");
+                return;
+            }
+            var night = ManhattanGoldenHour ? 0.38f :
+                biomeName == Biomes[8] && !ManhattanDaylight ? 1f : 0f;
+            void Configure(Material mat, NySurface kind, Vector4 grid = default)
+            {
+                mat.shader = shader;
+                mat.SetFloat("_Kind", (float)kind);
+                mat.SetFloat("_Night", night);
+                mat.SetVector("_Grid", grid);
+            }
+
+            var road = BiomeMaterial("NY Highway", "NewYork", "T_asphalt_D", "T_asphalt_N",
+                new Color(1.02f, 1.05f, 1.09f), 0f, 0.24f);
+            Configure(road, NySurface.Road);
+            road.SetFloat("_LaneWidth", RoadPath.LaneWidth);
+            BiomeMaterial("NY Stripe", "NewYork", "T_asphalt_D", "T_asphalt_N",
+                new Color(2.25f, 2.2f, 2.08f), 0f, 0.32f);
+            Configure(MakeMaterial("NY Shop", Color.white), NySurface.Shop, new Vector4(biomeName == Biomes[8] ? 2 : 16, 1, .48f, .47f));
+
+            // Roughness sheets align with the GIS panes. The photo scans instead
+            // have their own normal maps and different window counts per tile.
+            foreach (var style in new[] { "CurtainWall", "ArtDeco", "SoHoBrick", "Brownstone" })
+            {
+                var mask = Resources.Load<Texture2D>($"Biomes/ManhattanGIS/Textures/T_{style}_RO");
+                if (mask == null) continue;
+                var mat = materials[$"GIS {style}"];
+                Configure(mat, NySurface.Atlas, new Vector4(8, 8, .34f, .34f));
+                mat.SetTexture("_RoughnessMap", mask);
+                mat.SetTexture("_BumpMap", null);
+            }
+            foreach (var (key, _) in FdrFacades)
+            {
+                if (!materials.TryGetValue($"NY {key}", out var mat)) continue;
+                var grid = key switch
+                {
+                    "brick" => new Vector4(6, 6, .35f, .35f),
+                    "office" => new Vector4(14, 8, .455f, .39f),
+                    "glass" => new Vector4(16, 10, .46f, .46f),
+                    _ => new Vector4(6, 6, .32f, .28f)
+                };
+                Configure(mat, NySurface.Photo, grid);
+                if (biomeName == Biomes[8])
+                {
+                    mat.SetFloat("_ParkAvenue", 1f);
+                    foreach (var property in new[] { "_BaseMap", "_BumpMap" })
+                    {
+                        var texture = mat.GetTexture(property);
+                        if (texture == null) continue;
+                        texture.anisoLevel = 8;
+                        texture.filterMode = FilterMode.Trilinear;
+                    }
+                }
+            }
+            if (biomeName == Biomes[8]) LoadParkPhotos(shader, night);
+            foreach (var id in VrbnFacadeIds)
+                if (materials.TryGetValue($"VRBN {id}", out var scanned) && scanned.GetTexture("_BumpMap") != null)
+                    Configure(scanned, NySurface.Scanned);
         }
 
         /// Materials for the two Laya kits. Both ship _E emissive maps, which is what
@@ -1988,6 +2093,7 @@ namespace RoadRage.UnityRemake
         private static readonly string[] WetRoadMaterialNames =
         {
                       "Road",
+                      "NY Highway",
                       "Forest Road",
                       "Shoulder"
         };
@@ -2024,6 +2130,7 @@ namespace RoadRage.UnityRemake
                     dryColor.b * 0.82f,
                     dryColor.a);
 
+                if (name == "NY Highway") material.SetFloat("_Wetness", wetness);
                 material.SetColor(
                     "_BaseColor",
                     Color.Lerp(dryColor, wetColor, wetness));
@@ -2032,7 +2139,7 @@ namespace RoadRage.UnityRemake
                     "_Smoothness",
                     Mathf.Lerp(
                         drySmoothness,
-                        Mathf.Max(drySmoothness, 0.40f),
+                        Mathf.Max(drySmoothness, name == "NY Highway" ? 0.64f : 0.40f),
                         wetness));
             }
 
@@ -2094,6 +2201,15 @@ namespace RoadRage.UnityRemake
             probe.size = RichDetailBudget ? new Vector3(72f, 28f, 72f) : new Vector3(40f, 16f, 40f);
             probe.blendDistance = RichDetailBudget ? 4f : 2f;
             probe.intensity = DefaultProbeIntensity;
+            if (IsNewYork)
+            {
+                probe.hdr = true;
+                probe.size = RichDetailBudget ? new Vector3(148f, 124f, 190f) : new Vector3(90f, 70f, 96f);
+                probe.farClipPlane = RichDetailBudget ? 420f : 210f;
+                probe.nearClipPlane = .45f;
+                probe.backgroundColor = Mood().Sky;
+                probe.intensity = ManhattanNight ? 1.05f : .9f;
+            }
             reflectionProbe = probe;
 
             Debug.Log($"RR_REFLECT probe built: {probe.resolution}px size={probe.size} " +
@@ -2116,6 +2232,24 @@ namespace RoadRage.UnityRemake
             if (blendDistance >= 0f) reflectionProbe.blendDistance = blendDistance;
         }
 
+        private bool IsNewYork => biomeName == Biomes[8] || biomeName == Biomes[FdrDriveIndex];
+        private bool ManhattanNight => biomeName == Biomes[8] && !ManhattanDaylight && !ManhattanGoldenHour;
+
+        private void AimCitySun(Light sun)
+        {
+            sun.transform.rotation = ManhattanGoldenHour ? Quaternion.Euler(14f, 178f, 0f)
+                : biomeName == Biomes[FdrDriveIndex] ? Quaternion.Euler(26f, 64f, 0f)
+                : Quaternion.Euler(39f, -51f, 0f);
+            var cloud = WeatherSystem.EffectFor(activeWeather).SunScale;
+            sun.shadowStrength = ManhattanNight ? .48f : Mathf.Lerp(.38f, .91f, Mathf.InverseLerp(.42f, 1f, cloud));
+            sun.shadows = ShadowsDisabled ? LightShadows.None : RichDetailBudget ? LightShadows.Soft : LightShadows.Hard;
+            sun.shadowBias = 1.05f;
+            sun.shadowNormalBias = 1.15f;
+            var data = sun.GetUniversalAdditionalLightData();
+            data.usePipelineSettings = false;
+            data.softShadowQuality = RichDetailBudget ? SoftShadowQuality.High : SoftShadowQuality.Low;
+        }
+
         private void BuildLighting()
         {
             RenderSettings.fog = true;
@@ -2128,7 +2262,7 @@ namespace RoadRage.UnityRemake
             // Weather modifies the biome's own palette rather than replacing it, so a
             // rainy Kowloon still looks like Kowloon.
             var weather = WeatherSystem.EffectFor(activeWeather);
-            RenderSettings.fogDensity = mood.FogDensity * weather.FogDensityScale;
+            RenderSettings.fogDensity = HarborFog(mood.FogDensity,TrafficCarController.PlayerDistance) * weather.FogDensityScale;
             RenderSettings.fogColor = Color.Lerp(mood.Fog, weather.FogTint, weather.FogTintAmount);
             // Trilight ambient is a large share of what the eye reads as "scene
             // brightness", and the moods were authored before the post pipeline existed.
@@ -2158,11 +2292,8 @@ namespace RoadRage.UnityRemake
             sun.intensity = mood.SunIntensity * weather.SunScale;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = 0.82f;
-            sun.transform.rotation = (biomeName == Biomes[8] || biomeName == Biomes[FdrDriveIndex]) && ManhattanGoldenHour
-                ? Quaternion.Euler(14f, 178f, 0f)
-                : (biomeName == Biomes[8] || biomeName == Biomes[FdrDriveIndex])
-                    ? Quaternion.Euler(32f, 168f, 0f)
-                    : Quaternion.Euler(54f, 32f, 0f);
+            if (IsNewYork) AimCitySun(sun);
+            else sun.transform.rotation = Quaternion.Euler(54f, 32f, 0f);
             RenderSettings.sun = sun;
 
 			var volume = new GameObject($"{biomeName} Post Processing").AddComponent<Volume>();
@@ -2380,8 +2511,8 @@ namespace RoadRage.UnityRemake
                 // ever looks at. Raising it lifts building bases without touching the sky,
                 // so the night stays a night. One number if it wants tuning.
                 Ground = new Color(0.30f, 0.31f, 0.33f), SunColor = new Color(0.94f, 0.96f, 1f),
-                SunIntensity = 1.45f, PostExposure = 0.22f, BloomIntensity = 0f, BloomThreshold = 5f,
-                RoadWetness = 0.68f, AmbientIntensity = 1.35f
+                SunIntensity = .31f, PostExposure = 0.16f, BloomIntensity = .23f, BloomThreshold = 1.2f,
+                RoadWetness = 0.74f, AmbientIntensity = .99f
             };
 
         private static BiomeMood ManhattanGoldenHourMood() =>
@@ -2400,7 +2531,7 @@ namespace RoadRage.UnityRemake
                 FogDensity = 0.0018f, Fog = new Color(0.64f, 0.65f, 0.68f),
                 Sky = new Color(0.52f, 0.56f, 0.62f), Equator = new Color(0.54f, 0.56f, 0.58f),
                 Ground = new Color(0.28f, 0.28f, 0.29f), SunColor = new Color(1f, 0.96f, 0.90f),
-                SunIntensity = 1.35f, PostExposure = 0.10f, BloomIntensity = 0.12f, BloomThreshold = 3.5f, RoadWetness = 0.64f,
+                SunIntensity = 1.35f, PostExposure = 0.10f, BloomIntensity = 0.12f, BloomThreshold = 3.5f, RoadWetness = 0.40f,
                 // Was -75 saturation plus Neutral tonemapping plus the old -20 global
                 // offset - effectively grayscale. Brought in line with the other muted
                 // biomes (-20 to -24) and back to ACES so it still reads as a colour city.
@@ -2513,18 +2644,15 @@ namespace RoadRage.UnityRemake
                 : Color.white;
             if (RoadPath.Route == null)
             {
-                if (isNyc && sunLight != null)
+                if (isNyc)
                 {
-                    sunLight.transform.rotation = ManhattanGoldenHour
-                        ? Quaternion.Euler(14f, -105f, 0f)
-                        : Quaternion.Euler(42f, 36f, 0f);
-                    sunLight.shadowStrength = 0.82f;
-                }
-                if (isNyc && weatherSystem != null && car != null)
-                {
-                    activeWeather = WeatherKind.Clear;
-                    var pm = Resources.Load<Material>("WeatherParticle");
-                    if (pm != null) weatherSystem.Configure(activeWeather, car, pm);
+                    activeWeather = ParseWeather(CommandLineValue("-weather=")) ?? WeatherKind.Clear;
+                    if (sunLight != null) AimCitySun(sunLight);
+                    if (weatherSystem != null && car != null)
+                    {
+                        var pm = Resources.Load<Material>("WeatherParticle");
+                        if (pm != null) weatherSystem.Configure(activeWeather, car, pm);
+                    }
                 }
                 SetHeadlights(biomeName == Biomes[8] && !ManhattanDaylight && !ManhattanGoldenHour);
                 return;
@@ -2560,7 +2688,8 @@ namespace RoadRage.UnityRemake
             }
 
             // Low sun in the morning and evening: long shadows across the road.
-            if (sunLight != null)
+            if (isNyc && sunLight != null) AimCitySun(sunLight);
+            else if (sunLight != null)
             {
                 sunLight.transform.rotation = dayTime switch
                 {
@@ -2769,11 +2898,11 @@ namespace RoadRage.UnityRemake
             },
             FdrDriveIndex => ManhattanGoldenHour ? ManhattanGoldenHourMood() : new BiomeMood // FDR DRIVE - CitySample counter-sun daylight with wet asphalt specular
             {
-                FogDensity = 0.00038f, Fog = new Color(0.74f, 0.79f, 0.85f),
+                FogDensity = 0.00026f, Fog = new Color(0.74f, 0.79f, 0.85f),
                 Sky = new Color(0.42f, 0.60f, 0.90f), Equator = new Color(0.62f, 0.64f, 0.66f),
                 Ground = new Color(0.24f, 0.24f, 0.25f), SunColor = new Color(1f, 0.96f, 0.88f),
                 SunIntensity = 1.35f, PostExposure = 0.04f, BloomIntensity = 0.16f, BloomThreshold = 3.6f,
-                RoadWetness = 0.68f, AmbientIntensity = 1.18f, Saturation = 0f
+                RoadWetness = 0.37f, AmbientIntensity = .97f, Saturation = 0f
             },
             TransfagarasanIndex => new BiomeMood // TRANSFAGARASAN - thin, clear mountain air
             {
@@ -2864,7 +2993,7 @@ namespace RoadRage.UnityRemake
             item.transform.localScale = scale;
             var primitiveRenderer = item.GetComponent<Renderer>();
             primitiveRenderer.sharedMaterial = material;
-            primitiveRenderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            primitiveRenderer.reflectionProbeUsage = CityProbeUsage(material);
             var primitiveCollider = item.GetComponent<Collider>();
             if (primitiveCollider != null) Destroy(primitiveCollider);
             return item;
@@ -3180,7 +3309,7 @@ namespace RoadRage.UnityRemake
             {
                 BuildCanalGround(materials[groundName]);
             }
-            else if (isCity)
+            else if (isCity && !CircuitActive)
             {
                 // Flanking solid foundations on left and right sides (leaves central highway 100% clean with zero z-fighting)
                 BuildRibbon($"Left {Biomes[Mathf.Clamp(biomeIndex, 0, Biomes.Length - 1)]} Ground",
@@ -3188,7 +3317,7 @@ namespace RoadRage.UnityRemake
                 BuildRibbon($"Right {Biomes[Mathf.Clamp(biomeIndex, 0, Biomes.Length - 1)]} Ground",
                     1.0f, 150f, -0.02f, materials[groundName], sampleStep: 6f, displace: 0f, relative: true);
             }
-            else
+            else if (!isCity)
             {
                 // The verge layer (gravel/dirt) runs 6-32 m past the clearance in the open
                 // biomes. On Greenwood's narrow forest road that turned everything in view
@@ -3227,11 +3356,13 @@ namespace RoadRage.UnityRemake
                 }
             }
             // Main Asphalt Highway
-            var roadMaterial = biomeIndex == FdrDriveIndex ? materials["Road"]
+            var nyc = (biomeIndex == FdrDriveIndex || biomeIndex == 8) && materials.ContainsKey("NY Highway");
+            var roadMaterial = nyc ? materials["NY Highway"]
                 : biomeIndex == MoselIndex || biomeIndex == BigSurIndex || biomeIndex == SeaToSkyIndex || biomeIndex == AmalfiIndex || biomeIndex == OceanRoadIndex || biomeIndex == TransfagarasanIndex ? CountrySurface("Forest Road", "Mosel Road", new Color(0.62f, 0.62f, 0.64f))
                 : biomeIndex == IcelandIndex ? CountrySurface("Forest Road", "Iceland Road", new Color(1.18f, 1.14f, 1.06f))
                 : biomeIndex == 0 ? materials["Forest Road"] : materials["Road"];
-            EnableProbeReflections(BuildRibbon("Curved Asphalt Highway", -1f, 1f, 0.02f, roadMaterial, relative: true));
+            EnableProbeReflections(BuildRibbon("Curved Asphalt Highway", -1f, 1f, 0.02f, roadMaterial,
+                sampleStep: CircuitActive ? 2f : 6f, relative: true, metricUv: nyc));
 
             // Road Edge & Terrain Integration per Biome Type:
             var hasCityCurbs = biomeIndex == 5 || biomeIndex == 7 || biomeIndex == 8 || biomeIndex == 3;
@@ -3244,7 +3375,13 @@ namespace RoadRage.UnityRemake
             // behind it stacks into a wall across the whole carriageway.
             TrafficCarController.HeadOnWrecksAllowed = LaneCountFor(biomeIndex) >= 2;
             TrafficCarController.NarrowRoad = LaneCountFor(biomeIndex) < 2;
-            if (hasCityCurbs)
+            if (biomeIndex == 8 && parkAvenue != null)
+            {
+                // The map supplies separate sidewalk runs between the cross streets.
+                if (CircuitActive) BuildCircuitBlocks();
+                else BuildParkAvenueBlocks();
+            }
+            else if (hasCityCurbs)
             {
                 var curbMat = biomeIndex == 8 ? materials["Cyber Trim"] : materials["City Asphalt Trim"];
                 BuildRibbon("Left City Curb", -1.24f, -1.20f, 0.14f, curbMat, relative: true);
@@ -3261,8 +3398,8 @@ namespace RoadRage.UnityRemake
                 // on the right. The city side's sidewalks and streets are BuildFdrDrive's, a
                 // street level below: a road-level esplanade ribbon here covered them all.
                 EnableProbeReflections(BuildRibbon("Left Curved Shoulder", -1.16f, -1f, 0.035f, materials["Shoulder"], relative: true));
-                EnableProbeReflections(BuildRibbon("Right Curved Shoulder", 1f, 1.18f, 0.035f, materials["Shoulder"], relative: true));
-                BuildRibbon("Right City Curb", 1.18f, 1.22f, 0.14f, materials["Cyber Trim"], relative: true);
+                // End the shoulder inside the parapet so it cannot roof over the lower sidewalk.
+                EnableProbeReflections(BuildRibbon("Right Curved Shoulder", 1f, 1.065f, 0.035f, materials["Shoulder"], relative: true));
             }
             else if (biomeIndex == CanalTownIndex)
             {
@@ -3310,6 +3447,7 @@ namespace RoadRage.UnityRemake
             }
 
             // Road Paint & Lane Striping
+            if (biomeIndex == 8 && parkAvenue != null) return; // Painted per mapped block.
             // Double yellow, no raised median. A 2.6 m reservation in City Asphalt Trim
             // was tried and read as a brown stripe down the middle of the road - dark
             // near-black flanked by yellow paint blends into one muddy band at speed,
@@ -3326,8 +3464,11 @@ namespace RoadRage.UnityRemake
                     BuildRibbon("Center Yellow L", -0.22f, -0.10f, 0.038f, materials["Yellow Paint"]);
                     BuildRibbon("Center Yellow R", 0.10f, 0.22f, 0.038f, materials["Yellow Paint"]);
                 }
-                BuildRibbon("Left Edge Line", -0.96f, -0.90f, 0.038f, materials["White Paint"], relative: true);
-                BuildRibbon("Right Edge Line", 0.90f, 0.96f, 0.038f, materials["White Paint"], relative: true);
+                var edgePaint = nyc ? materials["NY Stripe"] : materials["White Paint"];
+                var outer = nyc ? 0.967f : 0.96f;
+                var inner = nyc ? 0.953f : 0.90f;
+                BuildRibbon("Left Edge Line", -outer, -inner, 0.038f, edgePaint, relative: true, metricUv: nyc);
+                BuildRibbon("Right Edge Line", inner, outer, 0.038f, edgePaint, relative: true, metricUv: nyc);
             }
 
             var lanes = LaneCountFor(biomeIndex);
@@ -3429,6 +3570,10 @@ namespace RoadRage.UnityRemake
             return materials[name] = made;
         }
 
+        private static ReflectionProbeUsage CityProbeUsage(Material mat) =>
+            ReflectionsEnabled && mat != null && mat.shader.name == "RoadRage/NYCSurface"
+                ? ReflectionProbeUsage.Simple : ReflectionProbeUsage.Off;
+
         private static void EnableProbeReflections(GameObject item)
         {
             if (item == null) return;
@@ -3481,6 +3626,12 @@ namespace RoadRage.UnityRemake
             var edge = RoadPath.HalfWidthAt(distance) + RoadPath.ShoulderWidth;
             var across = Mathf.Abs(lateral) - edge;
             var deck = route == moselRoute || IsSeaRoute(route) ? MoselDeckWeight(distance) : 0f;
+            // The city sidewalk and crosswalks sit below the deck. The ordinary
+            // six-metre verge slope would bury the footpath and part of the near lane.
+            if (route == fdrRoute && StreetMap.District(distance) && lateral >= RoadPath.HalfWidth && lateral < 290)
+                return -1.4f;
+            if (route == fdrRoute && lateral >= RoadPath.HalfWidth && lateral < 36f)
+                return FdrStreetGround;
             if (across <= 0f && deck <= 0f) return 0f;
             var real = route.TerrainAt(distance, Mathf.Sign(lateral) * (RealRoadEdge + Mathf.Max(0f, across)));
             var limit = route == seaToSkyRoute || route == amalfiRoute || route == oceanRoute || route == transfagRoute || route == fdrRoute ? SeaToSkyGroundLimit
@@ -3941,7 +4092,7 @@ namespace RoadRage.UnityRemake
         private GameObject BuildRibbon(string name, float leftLateral, float rightLateral, float height,
             Material material, float start = float.NaN, float end = float.NaN, float sampleStep = 6f,
             bool relative = false, float displace = 0f, int lateralSegments = 1,
-            float vergeFrom = 6f, float vergeTo = 32f)
+            float vergeFrom = 6f, float vergeTo = 32f, bool metricUv = false)
         {
             // NaN means "this segment": ribbons are rebuilt per streamed chunk.
             if (float.IsNaN(start)) start = segStart - 2f;
@@ -3980,8 +4131,8 @@ namespace RoadRage.UnityRemake
                             lift += LakeBasin(distance, lateral);
                     }
                     vertices[i * across + j] = RoadPath.Point(distance, lateral, height + lift);
-                    uv[i * across + j] = new Vector2(f * Mathf.Abs(rightLateral - leftLateral) * 0.08f,
-                        distance * 0.08f);
+                    uv[i * across + j] = metricUv ? new Vector2(lateral, distance)
+                        : new Vector2(f * Mathf.Abs(rightLateral - leftLateral) * 0.08f, distance * 0.08f);
                     if (colors != null)
                     {
                         var p = RoadPath.Point(distance, lateral);
@@ -4191,10 +4342,7 @@ namespace RoadRage.UnityRemake
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = true;
-            // Only the road opts back into the realtime probe (see BuildRoad). Letting
-            // every surface sample it replaces their skybox reflection with the captured
-            // night scene, which drains the fill light out of the whole biome.
-            renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            renderer.reflectionProbeUsage = CityProbeUsage(material);
             return item;
         }
 
@@ -4511,6 +4659,12 @@ namespace RoadRage.UnityRemake
                 renderer.sharedMaterials = assigned;
                 renderer.shadowCastingMode = ShadowCastingMode.On;
                 renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                foreach (var slot in assigned)
+                    if (CityProbeUsage(slot) == ReflectionProbeUsage.Simple)
+                    {
+                        renderer.reflectionProbeUsage = ReflectionProbeUsage.Simple;
+                        break;
+                    }
             }
             foreach (var collider in model.GetComponentsInChildren<Collider>()) Destroy(collider);
             return model;
@@ -4787,13 +4941,6 @@ namespace RoadRage.UnityRemake
 
         private static Dictionary<string, string> gisStyleByMesh;
 
-        private static readonly string[] GisNyFacadeKeys =
-        {
-            // No "NY highrise": its 25 x 30 window lattice read as a see-through screen.
-            "NY brick", "NY browntower", "NY concrete", "NY office", "NY glass",
-            "GIS CurtainWall", "GIS ArtDeco", "GIS SoHoBrick", "GIS Brownstone"
-        };
-
         private Material ManhattanGisMaterial(string resourceOrName)
         {
             var shortName = resourceOrName;
@@ -4809,12 +4956,7 @@ namespace RoadRage.UnityRemake
                 var vid = shortName.Substring(1, 5);
                 if (materials.TryGetValue($"VRBN {vid}", out var vMat)) return vMat;
             }
-            if (shortName.StartsWith("SM_GIS_Bldg_") && shortName.Length >= 14 &&
-                int.TryParse(shortName.Substring(12, 2), out var bldgIdx))
-            {
-                var key = GisNyFacadeKeys[(bldgIdx * 7 + 3) % GisNyFacadeKeys.Length];
-                if (materials.TryGetValue(key, out var nyMat)) return nyMat;
-            }
+            // The catalog matches each mesh UV layout to its architectural atlas.
             if (gisStyleByMesh == null)
             {
                 gisStyleByMesh = new Dictionary<string, string>(System.StringComparer.OrdinalIgnoreCase);
@@ -5246,6 +5388,78 @@ namespace RoadRage.UnityRemake
             "Awning Red", "Awning Green", "Awning Navy", "Awning Burgundy", "Awning Gold"
         };
 
+        // The Block 6 models are whole groups of ducts, vents and mechanical plant.
+        // Fit the diagonal inside the smaller plot dimension even on a rotated block.
+        private void PlaceRoofEquipment(Vector3 roof, float distance, float side, float span, int hash)
+        {
+            var model = BiomeModel("Buildings", $"NYCBlock6/roof0{(hash >> 3) % 9}", materials["City Asphalt Trim"]);
+            if (model == null) return;
+            model.name = "NYC Rooftop Equipment";
+            model.transform.SetPositionAndRotation(roof, RoadPath.Rotation(distance) * Quaternion.Euler(0f, -90f * side, 0f));
+            if (TryGetCombinedBounds(model, out var b) && b.size.y > 0.01f)
+            {
+                var diagonal = new Vector2(b.size.x, b.size.z).magnitude;
+                model.transform.localScale *= Mathf.Min((span - 2f) / Mathf.Max(0.1f, diagonal), 5f / b.size.y);
+                if (TryGetCombinedBounds(model, out b))
+                {
+                    model.transform.position += roof - new Vector3(b.center.x, b.min.y + 0.08f, b.center.z);
+                    CombineChildRenderers(model);
+                    return;
+                }
+            }
+            Destroy(model);
+        }
+
+        // Build in the straight frame of the plot so the rails stay attached on bends.
+        private static void BuildFacadeIronwork(VillageMesh mesh, Vector3 wall, Vector3 along,
+            Vector3 outward, float halfWidth, float height, int hash)
+        {
+            const string iron = "CS Black Iron";
+            var up = Vector3.up;
+            var ledge = wall + up * 4.02f;
+            mesh.Box(iron, ledge, along * (halfWidth - 0.25f), outward * 0.47f, 0.16f);
+            mesh.Box(iron, ledge + up * 0.16f, along * (halfWidth - 0.2f), outward * 0.57f, 0.07f);
+
+            // Short walk-ups get iron landings with alternating flights and wall brackets.
+            if (height < 10f || height > 32f || (hash >> 5) % 3 != 0) return;
+            var centre = wall + along * (halfWidth * ((hash & 2) == 0 ? -0.4f : 0.4f));
+            const float storey = 3.25f;
+            for (int level = 0; level < 7; level++)
+            {
+                var y = 5.1f + level * storey;
+                if (y + 1.3f > height) break;
+                var deck = centre + up * y;
+                var edge = deck + outward * 1.35f;
+                mesh.Box(iron, deck + outward * 0.55f - up * 0.12f, along * 2.2f, outward * 0.8f, 0.12f);
+                mesh.Beam(iron, edge - along * 2.2f + up, edge + along * 2.2f + up, 0.04f);
+                for (int i = -6; i <= 6; i++)
+                {
+                    var post = edge + along * (i * 2.2f / 6f);
+                    mesh.Beam(iron, post, post + up, 0.025f);
+                }
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    var corner = edge + along * (sign * 2.2f);
+                    mesh.Beam(iron, corner + up, corner + up - outward * 1.5f, 0.04f);
+                    mesh.Beam(iron, corner, corner - outward * 1.5f - up * 0.85f, 0.055f);
+                }
+                if (level == 0) continue;
+                var run = along * (level % 2 == 0 ? 1.3f : -1.3f);
+                var top = deck + outward * 0.78f + run;
+                var bottom = top - up * storey - run * 2f;
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    var offset = outward * (sign * 0.34f);
+                    mesh.Beam(iron, bottom + offset, top + offset, 0.065f);
+                }
+                for (int step = 1; step < 13; step++)
+                {
+                    var tread = Vector3.Lerp(bottom, top, step / 13f);
+                    mesh.Beam(iron, tread - outward * 0.34f, tread + outward * 0.34f, 0.045f);
+                }
+            }
+        }
+
         /// Shopfronts along a building's ground floor: a glass band split by piers, and per
         /// shop a mullion, a sign and usually an awning (a slab plus a drop valance, which
         /// reads as "awning" rather than "ledge" from a moving car). Cube primitives on the
@@ -5255,7 +5469,7 @@ namespace RoadRage.UnityRemake
         /// Fitted to the measured street face of the building behind it, which is split
         /// into shops at a regular bay: there is no door position to fit to (the NYC
         /// meshes carry no submesh that identifies one).
-        private void BuildStorefrontAwning(GameObject building, float distance, float side, int hash)
+        private void BuildStorefrontAwning(VillageMesh ironwork, GameObject building, float distance, float side, int hash)
         {
             // No wall, no awning. This is what left canopies hanging in mid-air: the
             // awning went up on every block that passed the hash test, while
@@ -5272,9 +5486,23 @@ namespace RoadRage.UnityRemake
             var roadRight = RoadPath.Right(distance);
             var roadCentre = RoadPath.Point(distance, 0f, 0f);
             var roadAhead = Vector3.Cross(roadRight, Vector3.up);
-            if (!TryProjectSpan(building, roadCentre, roadRight * side, out var facade, out _) ||
+            if (!TryProjectSpan(building, roadCentre, roadRight * side, out var facade, out var rear) ||
                 !TryProjectSpan(building, roadCentre, roadAhead, out var back, out var ahead)) return;
             var halfFront = (ahead - back) * 0.5f;
+            if (RichDetailBudget && halfFront >= 5f && bounds.size.y > 6f)
+            {
+                var inward = roadRight * side;
+                var wall = roadCentre + inward * facade + roadAhead * ((back + ahead) * 0.5f);
+                wall.y = bounds.min.y;
+                BuildFacadeIronwork(ironwork, wall, roadAhead, -inward, halfFront, bounds.size.y, hash);
+
+                var depthAvailable = rear - facade;
+                if ((hash & 1) == 0 && depthAvailable >= 9f && bounds.size.y < 55f)
+                {
+                    var roof = wall + inward * (depthAvailable * 0.5f) + Vector3.up * bounds.size.y;
+                    PlaceRoofEquipment(roof, distance, side, Mathf.Min(halfFront * 2f, depthAvailable), hash);
+                }
+            }
             const float overhang = 1.25f;
             const float embed = 0.2f;      // buried in the wall, so no gap can open up
             const float aboveDoor = 3.15f;
@@ -5293,7 +5521,7 @@ namespace RoadRage.UnityRemake
             // two coplanar surfaces z-fight, and it wears City Windows so a shop is lit
             // from inside at night like the storeys above it.
             var groundY = bounds.min.y - roadCentre.y;
-            var glass = materials.TryGetValue("City Windows", out var lit) ? lit : materials["City Asphalt Trim"];
+            var glass = materials.TryGetValue("NY Shop", out var shopGlass) ? shopGlass : materials["City Windows"];
             var trim = materials["City Asphalt Trim"];
             var doorGlass = materials["Glass"];
             var steel = materials["CS Brushed Steel"];
@@ -5456,9 +5684,71 @@ namespace RoadRage.UnityRemake
             return resource;
         }
 
+        // Window bay anchors from bake_manhattan_trim.py. The OBJ maps eight columns
+        // per atlas. Keep the original wall angle, including on chamfered corners.
+        private readonly struct WindowPanel
+        {
+            public readonly Vector3 bottom, top, normal;
+            public readonly Vector2 uv0, uv1;
+
+            public WindowPanel(System.IO.BinaryReader input)
+            {
+                bottom = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
+                top = new Vector3(input.ReadSingle(), input.ReadSingle(), input.ReadSingle());
+                normal = new Vector3(input.ReadSingle(), 0, input.ReadSingle());
+                uv0 = new Vector2(input.ReadSingle(), input.ReadSingle()) * 8;
+                uv1 = new Vector2(input.ReadSingle(), input.ReadSingle()) * 8;
+            }
+        }
+
+        private static Dictionary<int, List<WindowPanel>> windowPanels;
+
+        private static void AddWindowTrim(VillageMesh mesh, Transform model, string resource, Vector3 facing)
+        {
+            const string prefix = "Biomes/ManhattanGIS/Meshes/SM_GIS_Bldg_";
+            if (!resource.StartsWith(prefix) || !int.TryParse(resource.Substring(prefix.Length), out var id)) return;
+            if (windowPanels == null)
+            {
+                windowPanels = new Dictionary<int, List<WindowPanel>>();
+                var asset = Resources.Load<TextAsset>("Biomes/ManhattanGIS/WindowBays");
+                if (asset == null) return;
+                using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(asset.bytes));
+                if (new string(reader.ReadChars(4)) != "NYW1") return;
+                while (reader.BaseStream.Position < reader.BaseStream.Length)
+                {
+                    int key = reader.ReadByte();
+                    if (!windowPanels.TryGetValue(key, out var group))
+                        windowPanels[key] = group = new List<WindowPanel>();
+                    group.Add(new WindowPanel(reader));
+                }
+            }
+            if (!windowPanels.TryGetValue(id, out var panels)) return;
+            foreach (var panel in panels)
+            {
+                var normal = model.TransformDirection(panel.normal);
+                if (Vector3.Dot(normal, facing) < .46f) continue;
+                var size = panel.uv1 - panel.uv0;
+                var delta = panel.top - panel.bottom;
+                var bay = model.TransformVector(new Vector3(delta.x, 0, delta.z)) / size.x;
+                var rise = model.TransformVector(Vector3.up * delta.y) / size.y;
+                var origin = model.TransformPoint(panel.bottom);
+                if (bay.sqrMagnitude < 1f || rise.sqrMagnitude < 2f) continue;
+                for (float col = .5f; col < size.x; col++)
+                for (float row = Mathf.Ceil(panel.uv0.y - .5f) - panel.uv0.y + .5f; row < size.y; row++)
+                {
+                    var centre = origin + bay * col + rise * row;
+                    if (centre.y - model.position.y > 36f) break;
+                    mesh.Box("NY Cornice", centre - rise * .36f - Vector3.up * .12f,
+                        bay * .39f, normal * .21f, .15f);
+                    mesh.Box("CS Black Iron", centre + rise * .34f,
+                        bay * .375f, normal * .13f, .09f);
+                }
+            }
+        }
+
         private GameObject PlaceBuildingOnPlot(BuildingClass wanted, Material material, string label,
             float distance, float side, float frontageLine, float plotWidth, int hash,
-            float maxDepth = float.PositiveInfinity)
+            float maxDepth = float.PositiveInfinity, VillageMesh trimBatch = null)
         {
             var catalogue = BuildingCatalogue();
             var fitting = new List<BuildingEntry>();
@@ -5546,15 +5836,17 @@ namespace RoadRage.UnityRemake
                 // Never wider than the plot or deeper than allowed, as measured: catalogue sizes
                 // come from the prefab, and a model that came out bigger cut into its neighbour,
                 // whose walls then showed through it.
-                // On the inside of a bend a 32 m block has less than 32 m of room at the
-                // building line, so measure the room there, at the front and further back.
+                // A 32 m block on the road is shorter at the building line on the inside of a
+                // bend and longer on the outside, where buildings cut to 32 m left a wedge of
+                // sky between them: fill the room measured there, at the front and further back.
                 Vector3 At(float d, float lateral) => RoadPath.Point(d, side * lateral, 0f);
-                var room = plotWidth;
+                var room = float.PositiveInfinity;
                 foreach (var line in new[] { frontageLine, frontageLine + Mathf.Min(farthest - nearest, 40f) })
                     room = Mathf.Min(room, Vector3.Distance(At(distance - plotWidth * 0.5f, line), At(distance + plotWidth * 0.5f, line)));
                 var fit = Mathf.Min(room / Mathf.Max(0.01f, ahead - back),
-                    maxDepth / Mathf.Max(0.01f, farthest - nearest));
-                if (fit < 0.995f)
+                    maxDepth / Mathf.Max(0.01f, farthest - nearest), 1.3f);
+                if (wanted == BuildingClass.Frontage) Debug.Log($"RR_PROBE fit {label} d={distance:0} side={side} fit={fit:0.00} room={room:0} long={ahead - back:0} deep={farthest - nearest:0} max={maxDepth:0} {chosen.Resource}"); // PROBE
+                if (Mathf.Abs(fit - 1f) > 0.005f)
                 {
                     model.transform.localScale *= fit;
                     TryProjectSpan(model, roadCenter, roadRight * side, out nearest, out farthest);
@@ -5589,6 +5881,8 @@ namespace RoadRage.UnityRemake
             if (materials.TryGetValue("City Windows", out var cityWindows))
                 VaryWindowLighting(model, cityWindows, hash);
             WeatherWalls(model, hash);
+            if (RichDetailBudget && trimBatch != null)
+                AddWindowTrim(trimBatch, model.transform, chosen.Resource, -side * RoadPath.Right(distance));
             if (wanted == BuildingClass.MidBlock)
             {
                 var impostorMat = chosen.Resource.StartsWith("Biomes/ManhattanGIS/")
@@ -5921,13 +6215,23 @@ namespace RoadRage.UnityRemake
         /// road reads its shape through RoadPath.
         private static void ApplyBiomeRoute(int biomeIndex)
         {
+            RoadPath.CircuitCenter = null;
+            if (biomeIndex == 8 || biomeIndex == FdrDriveIndex) LoadHarbor();
+            if (biomeIndex == 8)
+            {
+                parkAvenue ??= ParkAvenueMap.Load();
+                if (parkAvenue != null) circuit ??= ManhattanLoop.Load();
+                if (circuit != null) RoadPath.CircuitCenter = circuit.Center;
+            }
+            TrafficCarController.MappedStopLine = biomeIndex == 8 && parkAvenue != null
+                ? CircuitActive ? circuit.StopLine : parkAvenue.StopLine : null;
             PolizeiLivery.Sheet = biomeIndex == IcelandIndex ? "Police/T_logreglan"
                 : biomeIndex == BigSurIndex ? "Police/T_us_police"
                 : biomeIndex == SeaToSkyIndex ? "Police/T_ca_police"
                 : biomeIndex == AmalfiIndex ? "Police/T_it_police"
                 : biomeIndex == OceanRoadIndex ? "Police/T_au_police"
                 : biomeIndex == TransfagarasanIndex ? "Police/T_ro_police"
-                : biomeIndex == FdrDriveIndex ? "Police/T_us_police" : "Police/T_polizei";
+                : biomeIndex == FdrDriveIndex || biomeIndex == 8 ? "Police/T_us_police" : "Police/T_polizei";
             // Australia drives on the left.
             RoadPath.DriveSide = biomeIndex == OceanRoadIndex ? -1f : 1f;
             // FDR Drive is a divided highway: a concrete barrier, not paint, down the middle.
@@ -6017,6 +6321,7 @@ namespace RoadRage.UnityRemake
         /// seam exactly like the half width, because a step change in curvature at a
         /// boundary is a kink in the road, and the gateway stands right on it.
         private static float CurveScaleFor(int biomeIndex) =>
+            biomeIndex == 8 && parkAvenue != null ? 0f :
             biomeIndex == 0 ? 3.0f : biomeIndex == CanalTownIndex ? 0.35f : 1f;
 
         private float CurveScaleAtDistance(float distance)
@@ -6033,6 +6338,7 @@ namespace RoadRage.UnityRemake
         }
 
         private static float ElevationScaleFor(int biomeIndex) =>
+            biomeIndex == 8 && parkAvenue != null ? 0f :
             biomeIndex == 0 ? 1.8f : biomeIndex == CanalTownIndex ? 0.15f : 1f;
 
         private float ElevationScaleAtDistance(float distance)
@@ -6071,7 +6377,7 @@ namespace RoadRage.UnityRemake
         /// width, mood blending) goes through here, so they all see one biome too.
         public int BiomeIndexAt(float distance) => JourneyOrder[journeyStart];
 
-        public string BiomeNameAt(float distance) => Biomes[BiomeIndexAt(distance)];
+        public string BiomeNameAt(float distance) => CircuitActive ? "MANHATTAN · " + circuit.Place(distance).ToUpperInvariant() : Biomes[BiomeIndexAt(distance)];
 
         /// -profile logs per-chunk render cost; -nocanopy skips the forest canopy bands
         /// so overdraw can be separated from raw geometry cost. Diagnostics only.
@@ -6591,15 +6897,16 @@ namespace RoadRage.UnityRemake
         private void BlendZoneLighting(float playerDistance)
         {
             var here = Mood(BiomeIndexAt(playerDistance));
+            if (IsNewYork) here=CityLighting(here);
             var intoNext = playerDistance - (ZoneIndexAt(playerDistance) * ZoneLength + ZoneLength - ZoneBlend);
-            if (intoNext > 0f)
+            if (!IsNewYork && intoNext > 0f)
             {
                 var next = Mood(BiomeIndexAt(playerDistance + ZoneLength));
                 here = LerpMood(here, next, Mathf.Clamp01(intoNext / ZoneBlend));
             }
 
             var weather = WeatherSystem.EffectFor(activeWeather);
-            RenderSettings.fogDensity = here.FogDensity * weather.FogDensityScale;
+            RenderSettings.fogDensity = HarborFog(here.FogDensity,playerDistance) * weather.FogDensityScale;
             RenderSettings.fogColor = Color.Lerp(here.Fog, weather.FogTint, weather.FogTintAmount);
             // ambientIntensity is only honoured when the ambient source is Skybox; in
             // Trilight Unity uses the three colours as given and ignores it entirely,
@@ -6689,6 +6996,10 @@ namespace RoadRage.UnityRemake
                 // shoulder line. World-axis bounds on a bend would push each section by a
                 // different amount and leave the rail jagged.
                 if (n == "Forest Guard Rail" || n == "Forest Cliff" || n == "Route Lake" || n == "Jersey Barrier") continue;
+                // These fitted deck pieces must stay together. Moving the parapet out
+                // to the scenery clearance radius puts it across the pedestrian path.
+                if (n == "FDR Highway Parapet" || n.StartsWith("FDR Viaduct ") ||
+                    n == "FDR Waterfront Esplanade Buffer") continue;
                 // B500 posts, Canal props, and CitySample NYC street furniture/curbside cars stand at measured offsets.
                 if (n.StartsWith("B500 ") || n.StartsWith("Canal ") || n.StartsWith("CitySample ")) continue;
 
@@ -6761,7 +7072,7 @@ namespace RoadRage.UnityRemake
 
         private void UpdateFdrBridges(float playerDistance)
         {
-            var on = RoadPath.Route != null && RoadPath.Route == fdrRoute;
+            var on = CircuitActive || RoadPath.Route != null && RoadPath.Route == fdrRoute;
             var cam = Camera.main;
             if (cam != null && on) cam.farClipPlane = FdrViewDistance;
             else if (cam != null && cam.farClipPlane == FdrViewDistance) cam.farClipPlane = DefaultFarClip;
@@ -6772,7 +7083,7 @@ namespace RoadRage.UnityRemake
                     var key = (long)Mathf.Round(d) * 64 + index * 2 + (back ? 1 : 0);
                     fdrBridgeWanted.Add(key);
                     if (fdrBridgeRoots.ContainsKey(key)) continue;
-                    var seaLevel = RiverLevel((long)Mathf.Round((d - GridRowOffset) / GridRowStep));
+                    var seaLevel = CircuitActive ? 0f : RiverLevel((long)Mathf.Round((d - GridRowOffset) / GridRowStep));
                     var root = new GameObject($"FDR Bridge {index} at {d:0}");
                     fdrBridgeRoots[key] = root;
                     if (float.IsNaN(seaLevel)) continue;
@@ -6795,8 +7106,15 @@ namespace RoadRage.UnityRemake
                             r.sharedMaterials = slots;
                         }
                     }
+                    ReflectHarbor(root);
                     chunkRoot = null;
                 }
+            if (on && !CircuitActive) FdrCity.StreamEastRiver(this, playerDistance);
+            if (on)
+            {
+                StreamHarbor(playerDistance);
+                UpdateMarineTraffic(playerDistance);
+            }
             ForgetFdrBridges(fdrBridgeWanted);
         }
 
@@ -6876,7 +7194,11 @@ namespace RoadRage.UnityRemake
                 case 5: BuildNeonCity(); break;
                 case 6: BuildRedCanyon(); break;
 				case 7: BuildBrooklynPhotorealPass(); break;
-				case 8: BuildManhattanPhotorealPass(); break;
+                case 8:
+                    if (CircuitActive) BuildLoopCity();
+                    else if (parkAvenue != null) BuildParkAvenueBuildings();
+                    else BuildCyberSprawl();
+                    break;
 				case 9: BuildHollywoodPhotorealPass(); break;
                 case CanalTownIndex: BuildCanalTown(); break;
                 case MoselIndex: BuildMoselValley(); break;
@@ -7723,8 +8045,7 @@ namespace RoadRage.UnityRemake
             tunnels.Build(this);
 
             var kerbEdge = RoadPath.HalfWidth + 1.2f;
-            // Esplanade (6 m) plus a two-lane service street: a 20 m strip here stood the
-            // city's street wall 26 m back from the drive, behind a plain of paving.
+            // Split the existing strip between the esplanade, two travel lanes and curb parking.
             const float serviceRoadWidth = 13.0f;
             var cityKerb = kerbEdge + serviceRoadWidth;
             var fdrFrontageSetback = cityKerb + 5.6f;
@@ -7737,7 +8058,7 @@ namespace RoadRage.UnityRemake
             // Manhattan Marginal Service Road, and parallel Manhattan Avenue behind the frontage block.
             for (var pz = SegBegin(0f, 16f); pz < segEnd; pz += 16f)
             {
-                if (RoadPath.Covered(pz, 8f)) continue;
+                if (RoadPath.Covered(pz, 8f) || StreetMap.Opening(pz+8)) continue;
                 PrimitiveOnRoad(PrimitiveType.Cube, "FDR Highway Parapet",
                     pz + 8f, kerbEdge - 0.35f, 0.35f,
                     new Vector3(0.52f, 0.85f, 16.2f), materials["Jersey Concrete"], Vector3.zero, false);
@@ -7750,29 +8071,33 @@ namespace RoadRage.UnityRemake
                 PrimitiveOnRoad(PrimitiveType.Cube, "FDR Viaduct Pier",
                     pz + 8f, kerbEdge - 0.25f, -0.85f,
                     new Vector3(0.95f, 0.95f, 1.15f), materials["Jersey Concrete"], Vector3.zero, false);
+                if (StreetMap.District(pz+8)) continue;
                 PrimitiveOnRoad(PrimitiveType.Cube, "FDR Waterfront Esplanade Buffer",
-                    pz + 8f, kerbEdge + 3.2f, fdrCityY - 0.08f,
-                    new Vector3(5.6f, 0.28f, 16.2f), Tiled("NY Sidewalk", 5.6f, 16.2f), Vector3.zero, false);
+                    pz + 8f, kerbEdge + 2.25f, fdrCityY - 0.08f,
+                    new Vector3(3.7f, 0.28f, 16.2f), Tiled("NY Sidewalk", 3.7f, 16.2f), Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Service Road",
-                    pz + 8f, kerbEdge + 6.0f + (serviceRoadWidth - 6.0f) * 0.5f, fdrCityY - 0.16f,
-                    new Vector3(serviceRoadWidth - 5.4f, 0.16f, 16.2f), Tiled("Road", serviceRoadWidth - 5.4f, 16.2f), Vector3.zero, false);
-                // Service road yellow edge line + dashed white lane divider
+                    pz + 8f, kerbEdge + 8.55f, fdrCityY - 0.16f,
+                    new Vector3(8.9f, 0.16f, 16.2f), Tiled("NY Street", 8.9f, 16.2f, 2f), Vector3.zero, false);
+                if (ServiceParkingAllowed(pz + 8f, false))
+                    PrimitiveOnRoad(PrimitiveType.Cube, "Service Parking Line",
+                        pz + 8f, cityKerb - 2.35f, fdrCityY - 0.07f,
+                        new Vector3(.11f, .02f, 16f), materials["CS Bus White"], Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "Service Road Edge Line",
-                    pz + 8f, kerbEdge + 6.45f, fdrCityY - 0.07f,
-                    new Vector3(0.16f, 0.02f, 16.2f), materials["Road Yellow"], Vector3.zero, false);
+                    pz + 8f, kerbEdge + 4.4f, fdrCityY - 0.07f,
+                    new Vector3(0.16f, 0.02f, 16.2f), materials["CS Bus White"], Vector3.zero, false);
                 for (var dash = 2f; dash < 15f; dash += 6f)
                 {
                     PrimitiveOnRoad(PrimitiveType.Cube, "Service Road Lane Dash",
-                        pz + dash, kerbEdge + 6.0f + (serviceRoadWidth - 6.0f) * 0.5f, fdrCityY - 0.07f,
-                        new Vector3(0.16f, 0.02f, 2.8f), materials["CS Bus White"], Vector3.zero, false);
+                        pz + dash, kerbEdge + 7.35f, fdrCityY - 0.07f,
+                        new Vector3(0.16f, 0.02f, 2.8f), materials["Yellow Paint"], Vector3.zero, false);
                 }
                 // Parallel Manhattan Avenue between Frontage blocks and MidBlock skyscrapers
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Parallel Avenue",
                     pz + 8f, cityKerb + 45.0f, fdrCityY - 0.16f,
-                    new Vector3(20.4f, 0.16f, 16.2f), Tiled("Road", 20.4f, 16.2f), Vector3.zero, false);
+                    new Vector3(20.4f, 0.16f, 16.2f), Tiled("NY Street", 20.4f, 16.2f, 2f), Vector3.zero, false);
                 PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Avenue Centerline",
                     pz + 8f, cityKerb + 45.0f, fdrCityY - 0.07f,
-                    new Vector3(0.28f, 0.02f, 16.2f), materials["Road Yellow"], Vector3.zero, false);
+                    new Vector3(0.28f, 0.02f, 16.2f), materials["Yellow Paint"], Vector3.zero, false);
                 for (var dash = 2f; dash < 15f; dash += 6f)
                 {
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Avenue Lane Dash L",
@@ -7788,14 +8113,7 @@ namespace RoadRage.UnityRemake
             //    autumn/golden street trees in grates, traffic signals, kiosks, cafes & curbside cars on side = +1
             DressCitySampleStreetCorridor(cityKerb, true);
 
-            var nycRooftops = new[]
-            {
-                "Buildings/NYCBlock6/roof00", "Buildings/NYCBlock6/roof01",
-                "Buildings/NYCBlock6/roof02", "Buildings/NYCBlock6/roof03",
-                "Buildings/NYCBlock6/roof04", "Buildings/NYCBlock6/roof05",
-                "Buildings/NYCBlock6/roof06", "Buildings/NYCBlock6/roof07",
-                "Buildings/NYCBlock6/roof08"
-            };
+            var ironwork = new VillageMesh();
 
             // 2. Continuous 3D sculpted Manhattan street-frontage buildings flush with the raised concrete sidewalk
             //    on side = +1, plus two tiers of 3D Midtown/FiDi skyscrapers & Hero Landmarks behind them.
@@ -7833,7 +8151,7 @@ namespace RoadRage.UnityRemake
                 var block = Mathf.FloorToInt(z / 32f);
                 const int side = 1;
                 const float facing = -90f;
-                if (RoadPath.Covered(z, 12f)) continue;
+                if (RoadPath.Covered(z, 12f) || StreetMap.District(z+16)) continue;
                 if (block % 3 == 2)
                 {
                     // Frontage block corners & MidBlock corners flanking the 19m cross-street
@@ -7861,10 +8179,10 @@ namespace RoadRage.UnityRemake
                     // Paved asphalt cross-street + double yellow centerline + zebra crosswalks
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street",
                         z + 16f, cityKerb + 54f, fdrCityY - 0.16f,
-                        new Vector3(110f, 0.16f, 19.4f), Tiled("Road", 110f, 19.4f), Vector3.zero, false);
+                        new Vector3(110f, 0.16f, 19.4f), Tiled("NY Street", 110f, 19.4f, 2f), Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street Centerline",
                         z + 16f, cityKerb + 54f, fdrCityY - 0.07f,
-                        new Vector3(106f, 0.02f, 0.26f), materials["Road Yellow"], Vector3.zero, false);
+                        new Vector3(106f, 0.02f, 0.26f), materials["Yellow Paint"], Vector3.zero, false);
                     PrimitiveOnRoad(PrimitiveType.Cube, "Manhattan Cross Street StopBar",
                         z + 11.2f, cityKerb + 3.4f, fdrCityY - 0.07f,
                         new Vector3(0.45f, 0.02f, 8.8f), materials["CS Bus White"], Vector3.zero, false);
@@ -7892,7 +8210,25 @@ namespace RoadRage.UnityRemake
                         frontageLine: fdrFrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash,
                         maxDepth: avenueNear - 3.0f - fdrFrontageSetback));
                     if (frontage != null) placed++;
-                    BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, 17));
+                    FdrBuildingBase(ironwork,frontage,frontDistance,true);
+                    if (frontage && TryProjectSpan(frontage,RoadPath.Center(frontDistance),RoadPath.Right(frontDistance),out float shopFace,out float shopBack))
+                    {
+                        var shop=RoadPath.Point(frontDistance,shopFace,fdrCityY+.11f);
+                        Store(ironwork,shop,RoadPath.Forward(frontDistance),-RoadPath.Right(frontDistance),
+                            13.2f,3.8f,1.06f,(Business)(frontageHash%8),frontageHash%3);
+                        if (frontageHash%3==0 && shopBack-shopFace>10 && TryGetCombinedBounds(frontage,out var box))
+                        {
+                            var top=RoadPath.Point(frontDistance,(shopFace+shopBack)*.5f);
+                            top.y=box.max.y-.16f;
+                            RoofPlant(ironwork,top,RoadPath.Right(frontDistance),RoadPath.Forward(frontDistance),frontageHash);
+                        }
+                    }
+                }
+                else
+                {
+                    // Keep the bridge approach clear of tall structures.
+                    var centre=RoadPath.Point(z+16,cityKerb+16,fdrCityY+.11f);
+                    PlantCourt(ironwork,centre,RoadPath.Right(z+16),RoadPath.Forward(z+16),frontageHash,true);
                 }
 
                 // Second Tier: Mid-Block 3D Skyscrapers & Towers behind the parallel Manhattan Avenue
@@ -7907,6 +8243,7 @@ namespace RoadRage.UnityRemake
                 if (midTower != null) placed++;
                 if (midTower != null && TryGetCombinedBounds(midTower, out var mBounds))
                 {
+                    FdrBuildingBase(ironwork,midTower,towerDistance,false);
                     var m = RoadSpan(mBounds, towerDistance);
                     midSpans.Add((towerDistance, m.half, m.far));
                 }
@@ -7915,6 +8252,11 @@ namespace RoadRage.UnityRemake
                 if (block % 2 == 0 && !FdrCity.NearBridge(z + 16f, midLine + 72f, 30f))
                     heroBlocks.Add((z + 16f, towerHash));
             }
+
+            FdrLinks(ironwork,StreetMap.First);
+            FdrLinks(ironwork,StreetMap.Eleventh);
+            BuildServiceJunctions(ironwork);
+            ironwork.Build(this, castShadows: RichDetailBudget);
 
             // Landmarks run 28-78 m deep and up to 74 m long, so each stands clear behind every
             // mid-block tower it lines up with, and the extruded city keeps off its ground.
@@ -7947,28 +8289,24 @@ namespace RoadRage.UnityRemake
             var sea = RiverLevel((long)Mathf.Round(((segStart + segEnd) * 0.5f - GridRowOffset) / GridRowStep));
             if (float.IsNaN(sea)) sea = RoadPath.Point(segStart, 0f, 0f).y - 6.0f;
             var behind = new VillageMesh();
+            keepOut.Add(Rect.MinMaxRect(960,0,1696,282));
+            keepOut.Add(Rect.MinMaxRect(20896,0,21696,231));
             placed += FdrCity.BuildBehind(behind, segStart, segEnd, sea, keepOut);
             behind.Build(this);
 
-            // Opposite shoreline & skyline across the river (side = -1):
-            //   - FDR Drive (0..13.7 km, East River): Queens / Brooklyn (fill sparse gaps without overlapping fdr_buildings)
-            //   - West Side Highway (13.7 km+, Hudson River): New Jersey (Jersey City / Hoboken / Weehawken)
-            // Extruded like the city behind the drive, so the photo facades tile by the metre and
-            // each block gets a roof: the cubes used a "FDR <facade>" material that never existed,
-            // fell back to one stretched texture and read as plain boxes.
+            // East River skyline streams with the bridges. Keep the Hudson fallback.
             var farShore = new VillageMesh();
             for (var bz = SegBegin(0f, 64f); bz < segEnd; bz += 64f)
             {
-                var isWestSideNj = bz >= 13700f;
-                var isFdrGap = !isWestSideNj && (bz < 2000f || (bz >= 6000f && bz < 9200f));
-                if (!isWestSideNj && !isFdrGap) continue;
+                var isWestSideNj = RoadPath.Route.Fold(bz) >= 13700f;
+                if (!isWestSideNj || harbor.Length>0) continue;
 
                 var bHash = BlockHash(Mathf.FloorToInt(bz / 64f), 97);
                 var shoreBaseY = sea - RoadPath.Point(bz + 32f, 0f, 0f).y;
-                var baseLat = isWestSideNj ? -980f : (bz < 2000f ? -620f : -880f);
-                var shoreTag = isWestSideNj ? "NewJersey" : "Brooklyn";
+                const float baseLat = -980f;
 
-                PrimitiveOnRoad(PrimitiveType.Cube, $"{shoreTag} Waterfront Embankment",
+
+                PrimitiveOnRoad(PrimitiveType.Cube, "New Jersey Waterfront Embankment",
                     bz + 32f, baseLat - 140f, shoreBaseY - 1.0f,
                     new Vector3(380f, 5.0f, 64.5f), materials["Jersey Concrete"], Vector3.zero, false);
                 for (var tier = 0; tier < 3; tier++)
@@ -7976,7 +8314,7 @@ namespace RoadRage.UnityRemake
                     var lat = baseLat - tier * 80f - ((bHash >> (tier * 3)) & 15) * 2.5f;
                     var w = 32f + ((bHash >> (tier * 4 + 1)) & 7) * 5f;
                     var d = 34f + ((bHash >> (tier * 4 + 2)) & 7) * 4f;
-                    var isJerseyCity = isWestSideNj && bz < 17500f;
+                    var isJerseyCity = RoadPath.Route.Fold(bz) < 17500f;
                     var h = (tier == 0 ? 22f : tier == 1 ? 48f : (isJerseyCity ? 88f : 68f))
                           + ((bHash >> (tier * 5)) & 31) * (tier == 2 ? (isJerseyCity ? 4.0f : 3.0f) : 1.8f);
                     var (fKey, fTile) = FdrFacades[(Mathf.Abs(bHash) + tier) % FdrFacades.Length];
@@ -8014,6 +8352,89 @@ namespace RoadRage.UnityRemake
             private static int[] counts;
             private static float[] centres;
             private static Vector2[] corners;
+
+            // A second map layer beyond the 1,150 m footprint bake. All coordinates
+            // are projected X/Z, not lateral offsets: rotating a whole tower around
+            // each successive bend would tear the skyline apart.
+            private static Vector2[] bank;
+            private static (float height, Vector2[] points)[] distantBuildings;
+
+            private static Vector2 ReadPoint(System.IO.BinaryReader input) =>
+                new Vector2(input.ReadSingle(), input.ReadSingle());
+
+            private static void LoadEastRiver()
+            {
+                var map = Resources.Load<TextAsset>("Biomes/Routes/fdr_east_river");
+                if (map == null) return;
+                using var input = new System.IO.BinaryReader(new System.IO.MemoryStream(map.bytes));
+                if (new string(input.ReadChars(4)) != "NYE1") return;
+                bank = new Vector2[input.ReadInt32()];
+                distantBuildings = new (float, Vector2[])[input.ReadInt32()];
+                for (int j = 0; j < bank.Length; ++j) bank[j] = ReadPoint(input);
+                for (int j = 0; j < distantBuildings.Length; ++j)
+                {
+                    var height = input.ReadSingle();
+                    var points = new Vector2[input.ReadUInt16()];
+                    for (int k = 0; k < points.Length; ++k) points[k] = ReadPoint(input);
+                    distantBuildings[j] = (height, points);
+                }
+                Debug.Log($"RR_EAST_RIVER {bank.Length} shoreline points, {distantBuildings.Length} mapped buildings");
+            }
+
+            // Reuse the bridge draw distance and lifetime. One root per kilometre,
+            // with a separate material batch for each facade instead of one renderer per tower.
+            public static void StreamEastRiver(RoadRageBootstrap owner, float player)
+            {
+                if (bank == null) LoadEastRiver();
+                if (bank == null) return;
+                const float span = 1000f;
+                for (float start = 0; start < bank[bank.Length - 1].y; start += span)
+                foreach (var (d, reverse) in Passes(start + span * .5f, RoadPath.Route.Length,
+                             player - 1200f, player + FdrViewDistance + span * .5f))
+                {
+                    // Bridges use the low six bits for their index and direction.
+                    var key = (long)Mathf.Round(d) * 64 + (reverse ? 63 : 62);
+                    owner.fdrBridgeWanted.Add(key);
+                    if (owner.fdrBridgeRoots.ContainsKey(key)) continue;
+                    var sea = RiverLevel((long)Mathf.Round((d - GridRowOffset) / GridRowStep));
+                    if (float.IsNaN(sea)) continue;
+                    var root = new GameObject($"FDR East River skyline {d:0}");
+                    float Z(float z) => d + (reverse ? -1 : 1) * (z - start - span * .5f);
+                    var mesh = new VillageMesh();
+                    for (int j = 1; j < bank.Length; ++j)
+                    {
+                        var a = bank[j-1];
+                        var b = bank[j];
+                        if (a.y < start || a.y >= start + span) continue;
+                        var p = new Vector3(a.x, sea + 1.8f, Z(a.y));
+                        var q = new Vector3(b.x, sea + 1.8f, Z(b.y));
+                        var down = Vector3.down * 3f;
+                        mesh.Face("Jersey Concrete", p, q, q + down, p + down);
+                        owner.DressQuay(root.transform,mesh,p,q,Vector3.left,j);
+                        mesh.Face("NY Roof", p, q, new Vector3(-4500, q.y, q.z), new Vector3(-4500, p.y, p.z));
+                        // Continue the river below the near water surface into the distant layer.
+                        p.y = q.y = sea - .18f;
+                        mesh.Face("Harbor Water", p, q, new Vector3(RoadPath.CenterX(q.z)-320, q.y, q.z),
+                            new Vector3(RoadPath.CenterX(p.z)-320, p.y, p.z));
+                    }
+                    for (int j = 0; j < distantBuildings.Length; ++j)
+                    {
+                        var (height, points) = distantBuildings[j];
+                        if (points[0].y < start || points[0].y >= start + span) continue;
+                        if (!RichDetailBudget && height < 30f) continue;
+                        var ring = new Vector3[points.Length];
+                        for (int k = 0; k < points.Length; ++k)
+                            ring[k] = new Vector3(points[k].x, sea + 1.65f, Z(points[k].y));
+                        Extrude(mesh, j, ring, sea + 1.65f, sea + 1.8f, height);
+                    }
+                    owner.fdrBridgeRoots.Add(key, root);
+                    var previous = owner.chunkRoot;
+                    owner.chunkRoot = root.transform;
+                    mesh.Build(owner);
+                    ReflectHarbor(root);
+                    owner.chunkRoot = previous;
+                }
+            }
 
             /// The real footprints (build_fdr.py buildings; NYC Open Data), loaded once: FDRB, int
             /// count, then per building float height, byte corners, corners x (float road distance,
@@ -8069,7 +8490,10 @@ namespace RoadRage.UnityRemake
                             near = Mathf.Min(near, Mathf.Abs(corners[starts[i] + k].y));
                             lateral += corners[starts[i] + k].y / counts[i];
                         }
-                        behind[i] = near >= BehindCorridor && !NearBridge(centres[i], lateral, 20f);
+                        // The new far bank owns Brooklyn and Queens. Retain nearer island
+                        // buildings, but reject footprints split across separate road bends.
+                        var eastBank = bank != null && centres[i] < 13700f && lateral < -500f;
+                        behind[i] = !eastBank && near >= BehindCorridor && !NearBridge(centres[i], lateral, 20f);
                     }
                 }
                 var length = RoadPath.Route.Length;
@@ -8091,6 +8515,7 @@ namespace RoadRage.UnityRemake
                             area.yMin = Mathf.Min(area.yMin, c.y);
                             area.yMax = Mathf.Max(area.yMax, c.y);
                         }
+                        if (area.yMin < 0 && (area.width > 155f || area.height > 155f)) continue;
                         if (keepOut.Exists(r => r.Overlaps(area))) continue;
                         // Height from the mean ground along the walls, walls down to the lowest point.
                         var low = float.PositiveInfinity;
@@ -8107,7 +8532,7 @@ namespace RoadRage.UnityRemake
                         var ground = sum / ring.Length;
                         var foot = Mathf.Min(low, ground) - 0.5f;
                         for (var k = 0; k < ring.Length; k++) ring[k].y = foot;
-                        Extrude(mesh, i, ring, foot, ground);
+                        Extrude(mesh, i, ring, foot, ground, heights[i]);
                         placed++;
                     }
                 }
@@ -8116,9 +8541,9 @@ namespace RoadRage.UnityRemake
 
             /// A footprint as a box: a photo facade by height, a flat roof, setbacks on some towers,
             /// a cornice on mid-rise blocks.
-            private static void Extrude(VillageMesh mesh, int i, Vector3[] ring, float foot, float ground)
+            private static void Extrude(VillageMesh mesh, int i, Vector3[] ring, float foot, float ground, float height)
             {
-                var h = heights[i] + ground - foot - 0.5f;
+                var h = height + ground - foot - 0.5f;
                 // By height, as the city is: walk-ups, brick and concrete blocks, office and
                 // residential towers, glass at the top.
                 var pick = (int)((uint)(i * 2654435761u) >> 28);
@@ -8141,7 +8566,7 @@ namespace RoadRage.UnityRemake
                     return r;
                 }
                 var top = h + 0.5f;
-                if (heights[i] > 60f && (pick & 1) == 0)
+                if (height > 60f && (pick & 1) == 0)
                 {
                     // A tower steps back: its upper third set in, as the zoning made them.
                     var lower = top * 0.62f;
@@ -8149,7 +8574,7 @@ namespace RoadRage.UnityRemake
                     mesh.Building($"NY {key}", "NY Roof", Scaled(0.78f, foot + lower), top - lower, tile, pick / 16f);
                 }
                 else mesh.Building($"NY {key}", "NY Roof", ring, top, tile, pick / 16f);
-                if (heights[i] >= 12f && heights[i] < 60f)
+                if (height >= 12f && height < 60f)
                     mesh.Building("NY Cornice", "NY Cornice", Scaled(1.04f, foot + top - 0.9f), 0.9f, 4f, 0f);
             }
 
@@ -8207,6 +8632,16 @@ namespace RoadRage.UnityRemake
             public static IEnumerable<(int Index, float Distance, bool Back)> BridgesIn(float from, float to)
             {
                 var all = LoadBridges();
+                if (CircuitActive)
+                {
+                    for (float lap = circuit.Lap(from); lap < to; lap += circuit.Length)
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        float station = lap + circuit.FromFdr(all[i].Cross);
+                        if (station >= from && station < to) yield return (i, station, false);
+                    }
+                    yield break;
+                }
                 for (var i = 0; i < all.Count; i++)
                 foreach (var (d, back) in Passes(all[i].Cross, RoadPath.Route.Length, from, to))
                     yield return (i, d, back);
@@ -8299,8 +8734,8 @@ namespace RoadRage.UnityRemake
                 {
                     var q = bridge.Points[i];
                     var dd = d + (back ? -1f : 1f) * (q.x - bridge.Cross);
-                    var p = RoadPath.Point(dd, q.y);
-                    var ground = GridGroundY(p);
+                    var p = CircuitActive ? RoadPath.Point(d,q.y) + RoadPath.Forward(d)*(dd-d) : RoadPath.Point(dd, q.y);
+                    var ground = CircuitActive ? 0f : GridGroundY(p);
                     p.y = Mathf.Max(seaLevel + q.z, ground + 1f);
                     // Over the drive, always clear of the traffic.
                     if (Mathf.Abs(q.y) < 25f) p.y = Mathf.Max(p.y, RoadPath.CenterY(dd) + 8f);
@@ -8332,7 +8767,7 @@ namespace RoadRage.UnityRemake
                 for (var i = 2; i < n - 2; i += 4)
                 {
                     var p = deck[i];
-                    var ground = GridGroundY(p);
+                    var ground = CircuitActive ? 0f : GridGroundY(p);
                     var lateral = bridge.Points[i].y;
                     if (Mathf.Abs(lateral) < 22f || ground < seaLevel + 0.3f || p.y - ground < 4f || top[i] > 0f && bridge.Kind != "queensboro") continue;
                     var along = Vector3.Cross(across[i], Vector3.up);
@@ -8419,7 +8854,7 @@ namespace RoadRage.UnityRemake
                 }
             }
 
-            private static IEnumerable<(float, bool)> Passes(float z, float length, float segStart, float segEnd)
+            public static IEnumerable<(float, bool)> Passes(float z, float length, float segStart, float segEnd)
             {
                 var period = 2f * length;
                 var d = z + period * Mathf.Ceil((segStart - z) / period);
@@ -8881,7 +9316,7 @@ namespace RoadRage.UnityRemake
             if (triangles.Count > 0)
             {
                 var river = CreateMeshObject("Mosel River Ground", vertices.ToArray(), triangles.ToArray(),
-                    uv.ToArray(), materials["Mosel Water"]);
+                    uv.ToArray(), materials[IsNewYork ? "Harbor Water" : "Mosel Water"]);
                 // Tangents for the ripple normal map.
                 river.GetComponent<MeshFilter>().sharedMesh.RecalculateTangents();
             }
@@ -9085,7 +9520,8 @@ namespace RoadRage.UnityRemake
             /// An extruded building: walls from `ring` (its foot, in order, all at one height) up by
             /// `height`, facing out, the facade texture covering `tile` metres each way and slid by
             /// `shift` so neighbours do not line up; a flat roof.
-            public void Building(string wall, string roof, Vector3[] ring, float height, float tile, float shift)
+            public void Building(string wall, string roof, Vector3[] ring, float height, float tile, float shift,
+                Vector2 panes = default, float bayWidth = 0f, float floorHeight = 0f)
             {
                 var centre = Vector3.zero;
                 foreach (var p in ring) centre += p;
@@ -9107,8 +9543,19 @@ namespace RoadRage.UnityRemake
                     part.Vertices.Add(a); part.Vertices.Add(b); part.Vertices.Add(b + up); part.Vertices.Add(a + up);
                     var u0 = shift + run / tile;
                     var u1 = shift + (run + width) / tile;
-                    part.Uv.Add(new Vector2(u0, 0f)); part.Uv.Add(new Vector2(u1, 0f));
-                    part.Uv.Add(new Vector2(u1, height / tile)); part.Uv.Add(new Vector2(u0, height / tile));
+                    var v0 = 0f;
+                    var v1 = height / tile;
+                    if (panes.x > 0)
+                    {
+                        // Snap to whole bays per wall so corners fall on the mullions.
+                        u0 = shift + (wall == "NY brick" ? .5f / panes.x : 0);
+                        u1 = u0 + Mathf.Max(1, Mathf.Round(width / bayWidth)) / panes.x;
+                        // Encode a consistent facade finish above the tiled storey range.
+                        v0 = 64f * shift + (panes.x == 6 ? .5f / panes.y : 0);
+                        v1 = v0 + Mathf.Max(1, Mathf.Round(height / floorHeight)) / panes.y;
+                    }
+                    part.Uv.Add(new Vector2(u0, v0)); part.Uv.Add(new Vector2(u1, v0));
+                    part.Uv.Add(new Vector2(u1, v1)); part.Uv.Add(new Vector2(u0, v1));
                     part.Triangles.Add(v); part.Triangles.Add(v + 1); part.Triangles.Add(v + 2);
                     part.Triangles.Add(v); part.Triangles.Add(v + 2); part.Triangles.Add(v + 3);
                     run += width;
@@ -9215,6 +9662,31 @@ namespace RoadRage.UnityRemake
                 Face(material, a - other, a + other, b + other, b - other);
             }
 
+            public void MappedAsphalt(Vector3 a,Vector3 b,Vector3 right,float width)
+            {
+                var part=For("NY Highway");
+                int v=part.Vertices.Count;
+                float length=Vector3.Distance(a,b);
+                part.Vertices.AddRange(new[]{a-right*width,b-right*width,b+right*width,a+right*width});
+                part.Uv.AddRange(new[]{new Vector2(-width,0),new Vector2(-width,length),new Vector2(width,length),new Vector2(width,0)});
+                part.Triangles.AddRange(new[]{v,v+1,v+2,v,v+2,v+3});
+            }
+
+            // The asphalt shader expects metres across and along the lanes.
+            // Cross streets run along X, with a positive Y surface normal.
+            public void CrossStreet(string material, float x0, float x1, float z, float half)
+            {
+                var part = For(material);
+                int v = part.Vertices.Count;
+                foreach (var p in new[] { new Vector2(x0,-half), new Vector2(x0,half),
+                    new Vector2(x1,half), new Vector2(x1,-half) })
+                {
+                    part.Vertices.Add(new Vector3(p.x,.02f,z+p.y));
+                    part.Uv.Add(new Vector2(-p.y,p.x));
+                }
+                part.Triangles.AddRange(new[] {v,v+1,v+2,v,v+2,v+3});
+            }
+
             /// A surface seen from both sides.
             public void Face(string material, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
             {
@@ -9311,12 +9783,16 @@ namespace RoadRage.UnityRemake
                 }
             }
 
-            public void Build(RoadRageBootstrap owner)
+            public void Build(RoadRageBootstrap owner, bool castShadows = false)
             {
                 foreach (var pair in parts)
                     // "Ground" so ClearRoadCorridor leaves it where it is.
-                    owner.CreateMeshObject($"Mosel Village Ground {pair.Key}", pair.Value.Vertices.ToArray(),
+                {
+                    var item = owner.CreateMeshObject($"Mosel Village Ground {pair.Key}", pair.Value.Vertices.ToArray(),
                         pair.Value.Triangles.ToArray(), pair.Value.Uv.ToArray(), owner.materials[pair.Key]);
+                    if (castShadows) item.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.On;
+                    if (pair.Key == "NY Highway") EnableProbeReflections(item);
+                }
             }
         }
 
@@ -10229,46 +10705,8 @@ namespace RoadRage.UnityRemake
 				ApplyCityRoadToneProfile(brooklyn: true);
 			}
 
-			private void BuildManhattanPhotorealPass()
+			private void ApplyManhattanDaylightMaterials()
 			{
-				BuildCyberSprawl();
-				// Only in daylight. This was unconditional, and it is called per chunk
-				// build - after BuildLighting has already applied the biome mood, and
-				// again on every chunk the streamer adds. So it overwrote the ambient
-				// colours, the fog and every directional light with hardcoded overcast
-				// values, and re-overwrote them as you drove: Manhattan was daylight
-				// whatever the switch said, and ManhattanNightMood never survived to be
-				// seen. Night now leaves BuildLighting's result standing.
-				if (ManhattanDaylight) ApplyManhattanDaylightMood();
-			}
-
-			private void ApplyManhattanDaylightMood()
-			{
-				// Desaturated overcast NYC — all RGB channels kept close together, no vivid blues
-				RenderSettings.ambientMode = AmbientMode.Trilight;
-				RenderSettings.ambientIntensity = 1.15f;
-				RenderSettings.ambientSkyColor    = new Color(0.50f, 0.52f, 0.56f);
-				RenderSettings.ambientEquatorColor = new Color(0.42f, 0.43f, 0.45f);
-				RenderSettings.ambientGroundColor  = new Color(0.22f, 0.22f, 0.23f);
-				RenderSettings.ambientLight        = new Color(0.16f, 0.16f, 0.17f);
-				RenderSettings.fog = true;
-				RenderSettings.fogMode    = FogMode.ExponentialSquared;
-				RenderSettings.fogColor   = new Color(0.62f, 0.63f, 0.65f);
-				RenderSettings.fogDensity = 0.0018f;
-
-				var sceneLights = Object.FindObjectsByType<Light>();
-				for (var i = 0; i < sceneLights.Length; i++)
-				{
-					var sceneLight = sceneLights[i];
-					if (sceneLight.type != LightType.Directional || !sceneLight.isActiveAndEnabled) continue;
-					sceneLight.color = new Color(1f, 0.98f, 0.95f);
-					sceneLight.intensity = 1.30f;
-					sceneLight.shadowStrength = 0.70f;
-					sceneLight.transform.rotation = Quaternion.Euler(42f, -35f, 0f);
-				}
-
-				TuneReflectionProbe(0.90f, new Vector3(72f, 28f, 72f), 4f);
-
 				// Road — dark asphalt, almost no saturation
 				if (materials.TryGetValue("Road", out var road))
 				{
@@ -10370,8 +10808,6 @@ namespace RoadRage.UnityRemake
 					if (vehicle.HasProperty("_Metallic")) vehicle.SetFloat("_Metallic", 0.58f);
 				}
 
-				var quality = QualitySettings.GetQualityLevel();
-				if (quality < 3) QualitySettings.SetQualityLevel(3, true);
 			}
 
 			private void DesaturateManhattanCar()
@@ -10677,7 +11113,10 @@ namespace RoadRage.UnityRemake
         private void DressCitySampleStreetCorridor(float kerbEdge, bool isFdr)
         {
             var cityY = isFdr ? -0.75f : 0f;
-            var sidewalkY = 0.16f + cityY;
+            // Slab centre + half thickness. PlaceBiomeModelOnRoad already adds this
+            // elevation, so normalize each prop against its pivot with zero extra lift.
+            var sidewalkY = 0.11f + cityY;
+            var guards = new VillageMesh();
 
             // 1. Cast-iron ConEd manhole covers along the wet asphalt road lanes (irregular spacing)
             for (var d = SegBegin(9f, 37f); d < segEnd; d += 37f)
@@ -10701,7 +11140,7 @@ namespace RoadRage.UnityRemake
                 // On FDR Drive, block % 3 == 2 is an open 19.4m Manhattan cross-street built by
                 // BuildFdrDrive() with its own corner sidewalks, granite curbs, asphalt & crosswalks.
                 // Skip continuous block slabs, curbs, sidewalks & street props here so the cross-street stays open.
-                if (isFdr && block % 3 == 2) continue;
+                if (isFdr && (block % 3 == 2 || StreetMap.District(z+16))) continue;
 
                 for (var side = -1; side <= 1; side += 2)
                 {
@@ -10719,7 +11158,7 @@ namespace RoadRage.UnityRemake
                             z + 16f, side * (kerbEdge + 0.25f), 0.06f + cityY,
                             new Vector3(0.45f, 0.22f, 32.2f), materials["Bridge Stone"], Vector3.zero, false);
                         PrimitiveOnRoad(PrimitiveType.Cube, "NYC Ground Concrete Block Slab",
-                            z + 16f, side * (kerbEdge + 18.0f), 0.04f + cityY,
+                            z + 16f, side * (kerbEdge + 17.4f), 0.04f + cityY,
                             new Vector3(34.0f, 0.14f, 32.2f), Tiled("NY Sidewalk", 34.0f, 32.2f), Vector3.zero, false);
                         PrimitiveOnRoad(PrimitiveType.Cube, "NYC Ground MidBlock Concrete Slab",
                             z + 16f, side * (kerbEdge + 82.0f), 0.04f + cityY,
@@ -10741,13 +11180,13 @@ namespace RoadRage.UnityRemake
                         new Vector3(0f, armOverRoad, 0f), Vector3.one, "NYC Street Lamp", false);
                     if (lamp != null)
                     {
-                        NormalizeModelHeight(lamp, 7.6f, sidewalkY);
+                        NormalizeModelHeight(lamp, 7.6f, 0f);
                         CreateLocalLight(RoadPath.Point(lampDist, side * (kerbEdge + 1.2f), 6.8f + cityY),
-                            new Color(1f, 0.92f, 0.78f), 8f, 15f);
+                            new Color(1f, .81f, .58f), ManhattanNight ? 30f : ManhattanGoldenHour ? 12f : 1.5f, 18f);
                     }
 
                     // C. Street trees in CitySample cast-iron square tree grates (Autumn Amber, Golden Ochre & Lush Green)
-                    var treeDist = z + 2.5f + ((hash >> 3) & 7);
+                    var treeDist = z + 2.5f + ((hash >> 3) & 3) * 0.75f;
                     var treeLat = side * (kerbEdge + 1.65f);
                     var grate = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Treeground",
                         materials["CS Black Iron"], treeDist, treeLat, sidewalkY + 0.01f,
@@ -10761,26 +11200,46 @@ namespace RoadRage.UnityRemake
                     var tree = PlaceBiomeModelOnRoad("Buildings", "NYC/tree",
                         treeMat, treeDist, treeLat, sidewalkY,
                         new Vector3(0f, (hash & 0xff), 0f), Vector3.one, "CitySample Street Tree", false);
-                    if (tree != null) NormalizeModelHeight(tree, 7.2f + (hash & 3) * 0.85f, sidewalkY);
+                    if (tree != null) NormalizeModelHeight(tree, 7.2f + (hash & 3) * 0.85f, 0f);
+
+                    if (RichDetailBudget && tree != null && grate != null)
+                    {
+                        var centre = RoadPath.Point(treeDist, treeLat, sidewalkY);
+                        var across = RoadPath.Right(treeDist) * 0.8f;
+                        var along = Vector3.Cross(across, Vector3.up);
+                        var rise = Vector3.up * 0.5f;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            var end = centre + along * sign;
+                            guards.Beam("CS Black Iron", end - across + rise, end + across + rise, 0.033f);
+                            guards.Beam("CS Black Iron", end - across, end - across + rise, 0.04f);
+                            guards.Beam("CS Black Iron", end + across, end + across + rise, 0.04f);
+                            var rail = centre + across * sign + rise;
+                            guards.Beam("CS Black Iron", rail - along, rail + along, 0.033f);
+                        }
+                    }
 
                     // D. NYC Cantilever Traffic Signals, Street Signs & Stop Signs at cross-street corners
                     if (block % 2 == 1)
                     {
                         var sigDist = z + 26.5f;
-                        var signal = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Trafficlight",
-                            materials["CS Black Iron"], sigDist, side * (kerbEdge + 1.05f), sidewalkY,
-                            new Vector3(0f, armOverRoad, 0f), Vector3.one, "CitySample Traffic Signal", false);
-                        if (signal != null) NormalizeModelHeight(signal, 6.8f, sidewalkY);
+                        if (!isFdr)
+                        {
+                            var signal = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Trafficlight",
+                                materials["CS Black Iron"], sigDist, side * (kerbEdge + 1.05f), sidewalkY,
+                                new Vector3(0f, armOverRoad, 0f), Vector3.one, "CitySample Traffic Signal", false);
+                            if (signal != null) NormalizeModelHeight(signal, 6.8f, 0f);
+                        }
 
                         var stSign = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Parkimeter",
                             materials["CS Newsstand Green"], sigDist + 1.4f, side * (kerbEdge + 1.25f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Street Sign", false);
-                        if (stSign != null) NormalizeModelHeight(stSign, 1.35f, sidewalkY);
+                        if (stSign != null) NormalizeModelHeight(stSign, 1.35f, 0f);
 
                         var trash = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Basket01",
                             materials["CS Black Iron"], sigDist - 1.5f, side * (kerbEdge + 1.25f), sidewalkY,
                             new Vector3(0f, (hash >> 4) & 0xff, 0f), Vector3.one, "CitySample Wire Trashcan", false);
-                        if (trash != null) NormalizeModelHeight(trash, 1.05f, sidewalkY);
+                        if (trash != null) NormalizeModelHeight(trash, 1.05f, 0f);
                     }
 
                     // E. LinkNYC Standing Digital Ad Totem along the kerb
@@ -10789,26 +11248,26 @@ namespace RoadRage.UnityRemake
                         var linkTotem = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Panel00",
                             materials["CS Brushed Steel"], z + 9.5f, side * (kerbEdge + 1.45f), sidewalkY,
                             new Vector3(0f, side > 0 ? 180f : 0f, 0f), Vector3.one, "CitySample LinkNYC Kiosk", false);
-                        if (linkTotem != null) NormalizeModelHeight(linkTotem, 2.95f, sidewalkY);
+                        if (linkTotem != null) NormalizeModelHeight(linkTotem, 2.95f, 0f);
                     }
 
-                    // F. Paired NYC Newspaper Dispensers & Commuter Bicycles
+                    // F. Paired NYC Newspaper Dispensers & Fire Hydrants
                     if ((hash & 5) == 4)
                     {
                         var dispLarge = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Newspapers",
                             materials["CS Sedan Blue"], z + 6.8f, side * (kerbEdge + 1.65f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample News Dispenser Large", false);
-                        if (dispLarge != null) NormalizeModelHeight(dispLarge, 1.25f, sidewalkY);
+                        if (dispLarge != null) NormalizeModelHeight(dispLarge, 1.25f, 0f);
 
                         var dispSmall = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Newspaper00",
                             materials["CS Sedan Red"], z + 7.7f, side * (kerbEdge + 1.65f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample News Dispenser Small", false);
-                        if (dispSmall != null) NormalizeModelHeight(dispSmall, 1.08f, sidewalkY);
+                        if (dispSmall != null) NormalizeModelHeight(dispSmall, 1.08f, 0f);
 
-                        var bike = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Fireplug",
-                            materials["CS Brushed Steel"], z + 9.2f, side * (kerbEdge + 1.55f), sidewalkY,
-                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Parked Bicycle", false);
-                        if (bike != null) NormalizeModelHeight(bike, 0.85f, sidewalkY);
+                        var hydrant = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Fireplug",
+                            materials["CS Brushed Steel"], z + 13.6f, side * (kerbEdge + 1.55f), sidewalkY,
+                            new Vector3(0f, facing, 0f), Vector3.one, "CitySample Fire Hydrant", false);
+                        if (hydrant != null) NormalizeModelHeight(hydrant, 0.85f, 0f);
                     }
 
                     // G. Bus shelters. City Sample's crosswalks, parked cars, newsstands, cafes,
@@ -10818,7 +11277,7 @@ namespace RoadRage.UnityRemake
                         var shelter = PlaceBiomeModelOnRoad("Buildings", "NYCBlock6/Busstop",
                             materials["CS Black Iron"], z + 18.5f, side * (kerbEdge + 2.6f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Bus Shelter", false);
-                        if (shelter != null) NormalizeModelHeight(shelter, 3.35f, sidewalkY);
+                        if (shelter != null) NormalizeModelHeight(shelter, 3.35f, 0f);
                     }
 
                     // J. Park Benches every 5 blocks
@@ -10827,10 +11286,11 @@ namespace RoadRage.UnityRemake
                         var bench = PlaceBiomeModelOnRoad("Buildings", "DemoCity/bench",
                             materials["CS Newsstand Green"], z + 12.5f, side * (kerbEdge + 3.1f), sidewalkY,
                             new Vector3(0f, facing, 0f), Vector3.one, "CitySample Street Bench", false);
-                        if (bench != null) NormalizeModelHeight(bench, 0.92f, sidewalkY);
+                        if (bench != null) NormalizeModelHeight(bench, 0.92f, 0f);
                     }
                 }
             }
+            guards.Build(this);
         }
 
         private void BuildCyberSprawl()
@@ -10842,14 +11302,7 @@ namespace RoadRage.UnityRemake
             // street-level kit using irregular, non-repeating spacing.
             DressCitySampleStreetCorridor(16.2f, false);
 
-            var nycRooftops = new[]
-            {
-                "Buildings/NYCBlock6/roof00", "Buildings/NYCBlock6/roof01",
-                "Buildings/NYCBlock6/roof02", "Buildings/NYCBlock6/roof03",
-                "Buildings/NYCBlock6/roof04", "Buildings/NYCBlock6/roof05",
-                "Buildings/NYCBlock6/roof06", "Buildings/NYCBlock6/roof07",
-                "Buildings/NYCBlock6/roof08"
-            };
+            var ironwork = new VillageMesh();
 
             // Towers as placed, and the landmark blocks: landmarks go in behind them after the loop.
             var towerSpans = new List<(int side, float d, GameObject go)>();
@@ -10863,7 +11316,6 @@ namespace RoadRage.UnityRemake
 
                 for (var side = -1; side <= 1; side += 2)
                 {
-                    var facing = side > 0f ? -90f : 90f;
                     var frontDistance = z + (side > 0 ? 4f : -5f);
 
                     var frontageHash = BlockHash(block * 11 + (side > 0 ? 0 : 5), side * 7);
@@ -10872,24 +11324,10 @@ namespace RoadRage.UnityRemake
                     var frontage = PlaceBuildingOnPlot(BuildingClass.Frontage, FacadeMaterial(frontageHash),
                         "NYC Street Frontage", frontDistance, side,
                         frontageLine: FrontageSetback, plotWidth: StreetWallPlot, hash: frontageHash,
-                        maxDepth: ManhattanTowerSetback - 3f - FrontageSetback);
+                        maxDepth: ManhattanTowerSetback - 3f - FrontageSetback, trimBatch: ironwork);
                     if (frontage != null) builtFrontages++;
 
-                    BuildStorefrontAwning(frontage, frontDistance, side, BlockHash(block, side * 17));
-
-                    // 2. Iconic NYC Rooftop Water Tanks & HVAC units
-                    if (block % 2 == 0 && RichDetailBudget)
-                    {
-                        var roofMesh = nycRooftops[BlockHash(block, side * 11) % nycRooftops.Length];
-                        var roofProp = PlaceBiomeModelOnRoad("Buildings", roofMesh,
-                            materials["City Asphalt Trim"], frontDistance, side * Random.Range(24.5f, 31.5f), 35f,
-                            new Vector3(0f, facing, 0f), Vector3.one, "NYC Rooftop Water Tank");
-                        if (roofProp != null)
-                        {
-                            NormalizeModelHeight(roofProp, Random.Range(4.5f, 8.5f), 35f);
-                            CombineChildRenderers(roofProp);
-                        }
-                    }
+                    BuildStorefrontAwning(ironwork, frontage, frontDistance, side, BlockHash(block, side * 17));
 
                     // 3. Second Tier: Mid-Block 3D Manhattan Skyscrapers & Towers
                     // One block each, in step with the frontage: 44-58 m plots on 32 m blocks
@@ -10906,6 +11344,9 @@ namespace RoadRage.UnityRemake
                     if (block % 2 == 0) heroBlocks.Add((side, z + 16f, towerHash));
                 }
             }
+
+            BuildServiceJunctions(ironwork);
+            ironwork.Build(this, castShadows: RichDetailBudget);
 
             // Landmarks run up to 100 m long: each stands clear behind every tower it lines up
             // with, and one that would cut into a landmark already standing is left out (pushing
@@ -11622,6 +12063,13 @@ namespace RoadRage.UnityRemake
         /// Names each stop on the B500 as the player passes it, both ways.
         private void AnnouncePlaces(float distance)
         {
+            if (CircuitActive)
+            {
+                int index = circuit.PlaceIndex(distance);
+                if (index != lastPlaceIndex) GameState.Show(circuit.Names[index].ToUpperInvariant());
+                lastPlaceIndex = index;
+                return;
+            }
             var route = RoadPath.Route;
             // During a staged run the stage clock names the stops.
             if (route == null || RoadRageB500Stages.Running) return;
@@ -14564,7 +15012,7 @@ namespace RoadRage.UnityRemake
         /// A Rodin car as a traffic car's visual: front along +Z (the "_r" turn in its
         /// name, as at the test spot), at the height in its name or a car's length, in a
         /// random colour, wheels on the road.
-        private bool BuildRodinVisual(Transform root, string name, string modelName)
+        private bool BuildRodinVisual(Transform root, string name, string modelName, int paintIndex = -1)
         {
             if (!int.TryParse(modelName.Substring(RodinModelPrefix.Length), out var index)) return false;
             var cars = RodinCars;
@@ -14576,7 +15024,7 @@ namespace RoadRage.UnityRemake
             visual.transform.localPosition = Vector3.zero;
             visual.transform.localRotation = Quaternion.Euler(0f, TestAssetRotation(rodinCar.Name), 0f);
             visual.transform.localScale = rodinCar.Template.transform.localScale;
-            var paint = RodinPaint(rodinCar, Random.Range(0, RodinPaints.Length));
+            var paint = RodinPaint(rodinCar, paintIndex >= 0 ? paintIndex : Random.Range(0, RodinPaints.Length));
             if (paint != null)
                 foreach (var renderer in visual.GetComponentsInChildren<Renderer>(true))
                 {
@@ -14918,6 +15366,11 @@ namespace RoadRage.UnityRemake
                 if (isCab) AddTaxiRoofSign(spawned);
             }
 
+            if (IsNewYork)
+            {
+                AddWorkingVehicle(trafficRoot,startDistance,"ambulance",TrafficCarController.VehicleRole.Ambulance,625,-.5f,96,1);
+                AddWorkingVehicle(trafficRoot,startDistance,"fire",TrafficCarController.VehicleRole.FireTruck,1475,.5f,78,-1);
+            }
             if (TrafficCountry(BiomeIndexAt(startDistance)) == "_de_") AddGermanWorkingVehicles(trafficRoot, startDistance);
             if (TrafficCountry(BiomeIndexAt(startDistance)) is "_us_" or "_ca_")
             {
@@ -14933,6 +15386,25 @@ namespace RoadRage.UnityRemake
                     var model = NextRodinModel();
                     if (model == null) break;
                     var way = extra % 2 == 0 ? 1f : -1f;
+                    if (extra==0 && IsNewYork)
+                    {
+                        int patrol=RodinCars.FindIndex(c=>c.Name.StartsWith("car_suv_us"));
+                        if (patrol>=0)
+                        {
+                            var unit=CreateTrafficVehicle(trafficRoot,"City patrol",RodinModelPrefix+patrol,Color.white,
+                                startDistance+330,-.5f,72,1,false,0);
+                            var body=unit.transform.GetChild(0).gameObject;
+                            PolizeiLivery.Apply(unit.transform,body);
+                            if (TryGetCombinedBounds(body,out var bounds))
+                            {
+                                CityPart(unit.transform,"CS Cruiser Black",Vector3.up*bounds.size.y,new Vector3(1.22f,.12f,.3f));
+                                for (int side=-1;side<=1;side+=2)
+                                    CityPart(unit.transform,side<0?"CS Sedan Red":"City transit",
+                                        new Vector3(.32f*side,bounds.size.y+.095f,0),new Vector3(.54f,.11f,.24f));
+                            }
+                            continue;
+                        }
+                    }
                     CreateTrafficVehicle(trafficRoot, $"Traffic Extra {extra + 1}", model, Color.white,
                         startDistance + 330f + extra * 230f, way > 0f ? -0.5f : 0.5f, 66f + extra * 7f, way, false, 0f);
                 }
@@ -15296,8 +15768,10 @@ namespace RoadRage.UnityRemake
                 // Cubemap capture is axis-aligned regardless of transform rotation, so
                 // parenting to the chase camera just keeps the probe near the player.
                 reflectionProbe.transform.SetParent(cameraObject.transform, false);
-                reflectionProbe.transform.localPosition = new Vector3(0f, 6f, 14f);
+                reflectionProbe.transform.localPosition = IsNewYork ? new Vector3(0f, 2.4f, 18f) : new Vector3(0f, 6f, 14f);
                 cameraObject.AddComponent<ReflectionProbeDriver>().probe = reflectionProbe;
+                if (IsNewYork && RichDetailBudget)
+                    cameraObject.AddComponent<CityRoadReflection>();
             }
         }
 
@@ -15777,6 +16251,8 @@ namespace RoadRage.UnityRemake
         public static bool LogCamera;
         /// Captures only (-aerial): the camera 70 m up and back, to see the street level around the road.
         public static bool Aerial;
+        public static bool ServiceView;
+        public static bool LampView;
 
         private const float Trail = 8.2f;
         private const float Rise = 4.7f;
@@ -15792,7 +16268,7 @@ namespace RoadRage.UnityRemake
         /// staying inside it cannot intersect them.
         private Vector3 ConstrainToCorridor(Vector3 position)
         {
-            if (player == null) return position;
+            if (player == null || player.OnSideStreet) return position;
             var distance = RoadPath.Wrap(player.RoadDistance - Trail);
             var centre = RoadPath.Center(distance);
             var right = RoadPath.Right(distance);
@@ -15814,6 +16290,19 @@ namespace RoadRage.UnityRemake
 
         private void LateUpdate()
         {
+            if (ServiceView && player != null && (RoadRageBootstrap.ServiceAt(player.RoadDistance) ||
+                !LampView && RoadRageBootstrap.InExitGrid(player.RoadDistance)))
+            {
+                float d = player.RoadDistance;
+                if (LampView)
+                {
+                    RoadRageBootstrap.ServiceLampCamera(transform,d);
+                    return;
+                }
+                transform.position = RoadPath.Point(d,12,8.5f);
+                transform.LookAt(RoadPath.Point(d+16,24,1.6f));
+                return;
+            }
             if (RoadRageLandingDirector.Instance != null &&
                 RoadRageLandingDirector.Instance.TryGetShowcaseCameraPose(target, out var showcasePos, out var showcaseRot))
             {

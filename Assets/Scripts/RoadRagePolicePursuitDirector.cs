@@ -207,7 +207,7 @@ namespace RoadRage.UnityRemake
             for (var i = activeRoadblocks.Count - 1; i >= 0; i--)
             {
                 var rb = activeRoadblocks[i];
-                if (rb == null || playerController.RoadDistance - rb.transform.position.z > 60f)
+                if (rb == null || playerController.RoadDistance - RoadPath.StationNear(rb.transform.position, playerController.RoadDistance) > 60f)
                 {
                     if (rb != null) Destroy(rb);
                     activeRoadblocks.RemoveAt(i);

@@ -1,0 +1,11 @@
+{
+    "name": "Mrtsrnlr.Comunitycloudgltfast.Tests",
+    "references": [
+        "Mrtsrnlr.Comunitycloudgltfast"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": []
+}

@@ -24,8 +24,12 @@ namespace RoadRage.UnityRemake
         /// scenery traffic reads as losing the car, so the player absorbs the smallest
         /// share of every correction.
         public float ContactMass => HalfLength * HalfWidth * 4f;
-        /// False while the aftertouch director owns the transform during a crash tumble.
-        public bool ContactActive => isActiveAndEnabled && !ClearsTraffic;
+        private readonly StreetDrive streets=new();
+        internal bool OnSideStreet => streets.Active;
+        private void OnGUI() => streets.Draw();
+        internal void ResetStreets() => streets.Reset();
+        // Main-road contact coordinates are invalid off the carriageway.
+        public bool ContactActive => isActiveAndEnabled && !ClearsTraffic && !OnSideStreet;
 
         public void ApplyContactPush(float alongRoad, float acrossRoad)
         {
@@ -36,6 +40,7 @@ namespace RoadRage.UnityRemake
         private void OnEnable() => VehicleContacts.Register(this);
         private void OnDisable()
         {
+            streets.Reset();
             VehicleContacts.Unregister(this);
             RoadRageHaptics.EdgeScrape = 0f;
         }
@@ -124,8 +129,10 @@ namespace RoadRage.UnityRemake
         /// Re-applies the road-space position. Update places the car, then the shared
         /// separation pass runs in LateUpdate and may still move it; without this the
         /// correction would not reach the transform until the following frame.
-        internal void SyncToRoad() =>
-            transform.position = RoadPath.Point(RoadDistance, LateralOffset, 0.48f + verticalOffset);
+        internal void SyncToRoad()
+        {
+            if (!OnSideStreet) transform.position = RoadPath.Point(RoadDistance, LateralOffset, 0.48f + verticalOffset);
+        }
 
         /// Resolve contacts against every other vehicle once all of them have moved,
         /// then re-place. Update has already positioned the car; this is what carries
@@ -162,6 +169,7 @@ namespace RoadRage.UnityRemake
         {
             if (RoadRageLandingDirector.Instance != null && RoadRageLandingDirector.Instance.IsLandingActive)
             {
+                streets.Reset();
                 CountdownTimer = 3.0f;
                 SpeedKph = 0f;
                 lateralVelocity = 0f;
@@ -229,7 +237,9 @@ namespace RoadRage.UnityRemake
                 accelRate = 18f;
             }
 
-            SpeedKph = Mathf.MoveTowards(SpeedKph, targetSpeed, Time.deltaTime * accelRate);
+            float limit=streets.Plan(RoadDistance,LateralOffset);
+            if (SpeedKph>limit) accelRate=Mathf.Max(accelRate,135);
+            SpeedKph = Mathf.MoveTowards(SpeedKph, Mathf.Min(targetSpeed,limit), Time.deltaTime * accelRate);
 
             var steerSpeed = isDrift ? 13.5f : 10.5f;
             lateralVelocity = Mathf.Lerp(lateralVelocity, steer * steerSpeed, 1f - Mathf.Exp(-7f * Time.deltaTime));
@@ -277,6 +287,14 @@ namespace RoadRage.UnityRemake
                 distanceSinceDailyBump = 0f;
             }
 
+            if (OnSideStreet)
+            {
+                impactKnock=impactVeer=lateralVelocity=0;
+                RoadRageHaptics.EdgeScrape=0;
+                streets.Move(this,forwardTravel,steer,verticalOffset);
+                RoadRageAudioBridge.Instance?.UpdateEngineAudio(SpeedKph,150f*car.Speed,throttle,false);
+                return;
+            }
             RoadDistance = RoadPath.Wrap(RoadDistance + forwardTravel);
             var edge = Mathf.Max(3f, RoadPath.HalfWidthAt(RoadDistance) - 1.4f);
             var wanted = Mathf.Clamp(LateralOffset + (lateralVelocity + impactKnock) * Time.deltaTime, -edge, edge);
