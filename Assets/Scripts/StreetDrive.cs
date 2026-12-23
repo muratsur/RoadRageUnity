@@ -9,9 +9,11 @@ namespace RoadRage.UnityRemake
         {
             internal readonly int Number;
             internal readonly float Main, Along, Across;
-            // shortcut: the baked one-way directions are not used yet, store them when traffic obeys them.
+            // Legal direction: 1 away from the main road / up the row, -1 back, anything else two-way.
+            // shortcut: only the road paint uses these, read them in StreetDrive when routes must obey them.
+            internal readonly int CrossFlow, AlongFlow;
             internal Junction(int number,float main,float along,float across,int crossFlow,int alongFlow)
-            { Number=number; Main=main; Along=along; Across=across; }
+            { Number=number; Main=main; Along=along; Across=across; CrossFlow=crossFlow; AlongFlow=alongFlow; }
         }
 
         internal static Vector3 RampStart => RoadPath.Point(Exit15-16,2.25f,.045f);
