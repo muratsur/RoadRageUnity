@@ -48,6 +48,7 @@ namespace RoadRage.UnityRemake
         private float runClock;
         private float stageStart;
         private float lastFold;
+        private bool catchingUp;
         private int from = -1;
         private int next = -1;
         private int lastTakedowns;
@@ -102,8 +103,10 @@ namespace RoadRage.UnityRemake
 
             var u = route.Fold(car.RoadDistance);
             // Side streets may bend back across a stage marker. Count it only
-            // when the branch makes new forward progress along the main road.
-            if (car.OnSideStreet) u=Mathf.Max(u,lastFold);
+            // when the car makes new forward progress along the main road: a loop
+            // round the block rejoins behind the point where it left.
+            catchingUp=car.OnSideStreet || catchingUp && u<lastFold;
+            if (catchingUp) u=Mathf.Max(u,lastFold);
             var moved = Mathf.Abs(u - lastFold) < 60f && u != lastFold;
             if (!GameState.IsAftertouchActive)
             {
