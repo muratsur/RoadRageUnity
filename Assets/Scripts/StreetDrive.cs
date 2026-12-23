@@ -10,11 +10,19 @@ namespace RoadRage.UnityRemake
             internal readonly int Number;
             internal readonly float Main, Along, Across;
             // Legal direction: 1 away from the main road / up the row, -1 back, anything else two-way.
-            // shortcut: only the road paint uses these, read them in StreetDrive when routes must obey them.
             internal readonly int CrossFlow, AlongFlow;
             internal Junction(int number,float main,float along,float across,int crossFlow,int alongFlow)
             { Number=number; Main=main; Along=along; Across=across; CrossFlow=crossFlow; AlongFlow=alongFlow; }
         }
+
+        // First street that legally leads back to the main road, following the avenue from i. -1 if none.
+        internal static int WayBack(Junction[] row,int i)
+        {
+            int step=row[0].AlongFlow;
+            for(i+=step;i>=0 && i<row.Length;i+=step) if (row[i].CrossFlow!=1) return i;
+            return -1;
+        }
+        internal static bool CanEnter(Junction[] row,int i) => row[i].CrossFlow!=-1 && WayBack(row,i)>=0;
 
         internal static Vector3 RampStart => RoadPath.Point(Exit15-16,2.25f,.045f);
         internal static Vector3 RampEnd => RoadPath.Point(Entrance102,2.25f,.045f);
@@ -61,6 +69,8 @@ namespace RoadRage.UnityRemake
         private float startD,endD,nextD,progress,span;
         private bool curved;
         private int returnIndex;
+        // The avenue's legal direction: 1 onwards along the main road, -1 back round the block.
+        private int Step => row[0].AlongFlow;
         private string Cross => (row==Eleventh ? "W " : "E ")+row[index].Number+" St";
         private string Avenue => row==First ? "First Ave" : row==Eleventh ? "11th Ave" : row==Madison ? "Madison Ave" : "Lexington Ave";
 
@@ -81,20 +91,22 @@ namespace RoadRage.UnityRemake
                 bool park=cycle>=0;
                 float local=park ? d-cycle : d;
                 var options=park ? Lexington : local<1800 ? First : Eleventh;
-                int k=0;
-                if (options!=First)
-                    while(k<options.Length-1 && options[k].Main-local< (choice==0 ? 18 : 0)) k++;
-                float at=options==First ? Exit15 : options[k].Main;
-                gap=at-local;
-                if (k>=options.Length-1 || gap<0 || gap>145 || !park && RoadPath.Route==null)
+                bool Left(int i)=>park && CanEnter(Madison,i);
+                // A queued turn keeps its street, even while a nearer one is still just ahead.
+                int k=choice==0 ? 0 : index;
+                while(choice==0 && k<options.Length && (!Left(k) && !CanEnter(options,k) ||
+                    options!=First && options[k].Main-local<18)) k++;
+                gap=k==options.Length ? -1 : (options==First ? Exit15 : options[k].Main)-local;
+                if (gap<0 || gap>145 || !park && RoadPath.Route==null)
                 { label=null; choice=0; row=null; return float.MaxValue; }
                 lap=park ? cycle : 0;
                 index=k;
-                canLeft=park; canRight=true;
-                if (!autoUsed && test!=null && gap<95) { key=test=="left" ? -1 : 1; autoUsed=true; }
-                if (key==1 || key==-1 && park) choice=choice==key ? 0 : key;
+                canLeft=Left(k); canRight=CanEnter(options,k);
+                if (!autoUsed && test!=null && gap<95 && (test=="left" ? canLeft : canRight))
+                { key=test=="left" ? -1 : 1; autoUsed=true; }
+                if (key==1 && canRight || key==-1 && canLeft) choice=choice==key ? 0 : key;
                 row=choice<0 ? Madison : options;
-                label=row==First ? "Exit 15  /  E 107 St" : Cross;
+                label=row==First ? "Exit 15  /  "+Cross : Cross;
                 if (choice==0) return float.MaxValue;
                 if (gap<=16)
                 {
@@ -103,10 +115,8 @@ namespace RoadRage.UnityRemake
                     offset=choice=0;
                     if (row==First)
                     {
-                        leg=Leg.Ramp;
-                        var join=Inner(row,0);
-                        float t=1-15/Vector3.Distance(RampStart,join);
-                        Straight(Vector3.Lerp(RampStart,join,t),Mathf.Lerp(Exit15-16,row[0].Main,t));
+                        leg=Leg.Ramp; index=0;
+                        ServiceRoad();
                     }
                     else Enter();
                     Debug.Log($"RR_STREET enter {label} at {d:F1}");
@@ -117,10 +127,13 @@ namespace RoadRage.UnityRemake
             gap=span-progress;
             if (leg==Leg.Avenue && !curved)
             {
-                canLeft=side>0; canRight=side<0;
-                if (key==-side) choice=choice==0 ? -side : 0;
-                if (test!=null && index==returnIndex) choice=-side;
-                if (index==row.Length-1) choice=-side;
+                int turn=-side*Step;
+                bool legal=row[index].CrossFlow!=1;
+                canLeft=legal && turn<0; canRight=legal && turn>0;
+                if (!legal) choice=0;
+                else if (key==turn) choice=choice==0 ? turn : 0;
+                // Heading back round the block, or at the last legal street, the turn is taken for the player.
+                if (legal && (Step<0 || test!=null && index==returnIndex || WayBack(row,index)<0)) choice=turn;
                 label=Avenue+"  /  "+Cross;
                 if (gap<=12)
                 {
@@ -129,7 +142,7 @@ namespace RoadRage.UnityRemake
                     else Continue();
                 }
             }
-            else label=leg==Leg.Ramp ? "Exit 15  /  E 107 St" : leg==Leg.Merge ? "Merge ahead" :
+            else label=leg==Leg.Ramp ? (CanEnter(row,index) ? "Exit 15  /  "+Cross : "Exit 15") : leg==Leg.Merge ? "Merge ahead" :
                 leg==Leg.Return ? Cross+"  /  "+(row==First ? "FDR Drive" : row==Eleventh ? "12th Ave" : "Park Ave") : Cross+"  /  "+Avenue;
             return curved ? 31 : Mathf.Clamp(29+(gap-12)*1.25f,30,74);
         }
@@ -146,10 +159,17 @@ namespace RoadRage.UnityRemake
             curved=true;
             span=(Vector3.Distance(start,bend)+Vector3.Distance(bend,end)+Vector3.Distance(start,end))*.5f;
         }
+        // Follow the ramp past streets that cannot be entered legally.
+        private void ServiceRoad()
+        {
+            var join=Inner(row,index);
+            float t=CanEnter(row,index) ? 1-15/Vector3.Distance(start,join) : 1;
+            Straight(Vector3.Lerp(start,join,t),Mathf.Lerp(startD,row[index].Main,t));
+        }
         private void Enter()
         {
             leg=Leg.Across;
-            returnIndex=index+1;
+            returnIndex=WayBack(row,index);
             var centre=Inner(row,index,lap);
             if (row!=First) centre+=RoadPath.Right(lap+row[index].Main)*Mathf.Clamp(Vector3.Dot(start-centre,RoadPath.Right(startD)),-9,9);
             Turn(centre,lap+row[index].Main,Outer(row,index,lap),lap+row[index].Along);
@@ -157,7 +177,7 @@ namespace RoadRage.UnityRemake
         private void Continue()
         {
             leg=Leg.Avenue;
-            index++;
+            index+=Step;
             Straight(Outer(row,index,lap),lap+row[index].Along);
         }
         private void Back()
@@ -202,7 +222,7 @@ namespace RoadRage.UnityRemake
             if (!curved && leg==Leg.Across && span-progress<=12)
             {
                 start=point; startD=station; offset=0; leg=Leg.Avenue;
-                index++;
+                index+=Step;
                 Turn(end,endD,Outer(row,index,lap),lap+row[index].Along);
                 return;
             }
@@ -214,7 +234,11 @@ namespace RoadRage.UnityRemake
             if (progress<span) return;
             start=end; startD=endD;
             if (curved) Straight(next,nextD);
-            else if (leg==Leg.Ramp) Enter();
+            else if (leg==Leg.Ramp)
+            {
+                if (CanEnter(row,index)) Enter();
+                else { index++; ServiceRoad(); }
+            }
             else if (leg==Leg.Merge && row==First && index<row.Length)
             {
                 index++;

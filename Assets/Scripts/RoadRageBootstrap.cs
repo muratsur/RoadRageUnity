@@ -16047,7 +16047,17 @@ namespace RoadRage.UnityRemake
                          && System.IO.File.Exists(SavePrefs.FilePath);
             Debug.Log($"RR_TEST save file={SavePrefs.FilePath} migrated={migrated} survived={survived} ok={saveOk}");
 
-            Debug.Log(loopOk && saveOk ? "RR_TEST RESULT PASS" : "RR_TEST RESULT FAIL");
+            // Every side-street grid must keep at least one legal way in and back out.
+            var streetsOk = true;
+            foreach (var row in new[] { StreetMap.Madison, StreetMap.Lexington, StreetMap.First, StreetMap.Eleventh })
+            {
+                var ways = 0;
+                for (var i = 0; i < row.Length; i++) if (StreetMap.CanEnter(row, i)) ways++;
+                streetsOk &= ways > 0;
+                Debug.Log($"RR_TEST streets from {row[0].Number}: {ways} legal turns of {row.Length}");
+            }
+
+            Debug.Log(loopOk && saveOk && streetsOk ? "RR_TEST RESULT PASS" : "RR_TEST RESULT FAIL");
 
             Application.Quit();
         }
