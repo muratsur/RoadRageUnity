@@ -9,7 +9,8 @@ namespace RoadRage.UnityRemake
         {
             internal readonly int Number;
             internal readonly float Main, Along, Across;
-            internal Junction(int number,float main,float along,float across)
+            // shortcut: the baked one-way directions are not used yet, store them when traffic obeys them.
+            internal Junction(int number,float main,float along,float across,int crossFlow,int alongFlow)
             { Number=number; Main=main; Along=along; Across=across; }
         }
 
