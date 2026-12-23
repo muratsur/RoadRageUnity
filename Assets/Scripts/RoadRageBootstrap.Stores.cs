@@ -32,11 +32,15 @@ namespace RoadRage.UnityRemake
             new Color(.04f,.55f,.41f),new Color(.88f,.26f,.02f)};
         private int adFrame = -1;
         private Font shopFont;
+        private Material shopText;
         private const string Iron="CS Black Iron", Metal="CS Brushed Steel", Gold="Park Brass", Lit="Park Light";
 
         private void CreateStoreMaterials()
         {
             shopFont = Resources.Load<Font>("Fonts/RobotoCondensed-Bold");
+            var textShader = Resources.Load<Shader>("ShopText");
+            if (shopFont && textShader && !shopText)
+                shopText = new Material(textShader) { name = "Shop Text", mainTexture = shopFont.material.mainTexture };
             places.Clear();
             hotelDoors.Clear();
             adSigns.Clear();
@@ -138,7 +142,7 @@ namespace RoadRage.UnityRemake
             if(ad) adSigns.Add(text);
             var renderer=go.GetComponent<MeshRenderer>();
             shopLabels.Add(renderer);
-            renderer.sharedMaterial=shopFont.material;
+            renderer.sharedMaterial=shopText ? shopText : shopFont.material;
             renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows=false;
             var size=renderer.localBounds.size;
