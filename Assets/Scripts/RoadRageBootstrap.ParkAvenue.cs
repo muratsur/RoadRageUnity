@@ -201,7 +201,7 @@ namespace RoadRage.UnityRemake
                     for (int curb=-1; curb<=1; curb+=2)
                     {
                         float d = z+curb*(half-.36f);
-                        mesh.Face("White Paint",P(edge+4,.04f,d-.07f),P(230,.04f,d-.07f),
+                        mesh.Face(curb==side*ParkFlow(index+46,side) ? "Yellow Paint" : "White Paint",P(edge+4,.04f,d-.07f),P(230,.04f,d-.07f),
                             P(230,.04f,d+.07f),P(edge+4,.04f,d+.07f));
                         mesh.Box("Bridge Stone",P((edge+230)*.5f,0,z+curb*(half+.12f)),
                             Vector3.right*((230-edge)*.5f),Vector3.forward*.12f,.165f);

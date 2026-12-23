@@ -8,6 +8,13 @@ namespace RoadRage.UnityRemake
         internal static bool InExitGrid(float d) => !CircuitActive && RoadPath.Route!=null && RoadPath.Route==fdrRoute && StreetMap.District(d);
         internal static float StreetLap(float d) => CircuitActive ? circuit.Lap(d) : -1;
 
+        private static int ParkFlow(int number,int side)
+        {
+            var row=side<0 ? Madison : Lexington;
+            int i=number-row[0].Number;
+            return i<0 || i>=row.Length ? 0 : row[i].CrossFlow;
+        }
+
         private void ParkLink(VillageMesh mesh,int number,int side)
         {
             var row=side<0 ? Madison : Lexington;
@@ -18,12 +25,12 @@ namespace RoadRage.UnityRemake
             var a=Pt(i); var b=Pt(i+1);
             if (i==0) a.z-=7;
             if (i+2==row.Length) b.z+=7;
-            StreetStrip(mesh,a,b,6.6f);
-            StreetStrip(mesh,new Vector3(side*24,.03f,row[i].Main),Pt(i),4.2f,false);
-            if (i+2==row.Length) StreetStrip(mesh,new Vector3(side*24,.03f,row[i+1].Main),Pt(i+1),4.2f,false);
+            StreetStrip(mesh,a,b,6.6f,true,row[i].AlongFlow);
+            StreetStrip(mesh,new Vector3(side*24,.03f,row[i].Main),Pt(i),4.2f,false,row[i].CrossFlow);
+            if (i+2==row.Length) StreetStrip(mesh,new Vector3(side*24,.03f,row[i+1].Main),Pt(i+1),4.2f,false,row[i+1].CrossFlow);
         }
 
-        private void StreetStrip(VillageMesh mesh,Vector3 a,Vector3 b,float width,bool walks=true)
+        private void StreetStrip(VillageMesh mesh,Vector3 a,Vector3 b,float width,bool walks=true,int flow=0)
         {
             var f=(b-a).normalized;
             var r=Vector3.Cross(Vector3.up,f).normalized;
@@ -35,10 +42,22 @@ namespace RoadRage.UnityRemake
                 mesh.Face(name,P(x-w,low,.018f),P(x-w,high,.018f),P(x+w,high,.018f),P(x+w,low,.018f));
             }
             if(length<18) return;
+            bool oneWay=Mathf.Abs(flow)==1;
+            if(oneWay)
+            {
+                for(float d=12;d<length-12;d+=12) Paint("White Paint",0,.07f,d,d+3);
+                for(float d=22;d<length-14;d+=40)
+                for(int lane=-1;lane<=1;lane+=2)
+                {
+                    Vector3 A(float x,float y)=>P(lane*width*.5f+x*flow,d+y*flow,.018f);
+                    mesh.Face("White Paint",A(-.11f,-1.9f),A(-.11f,.3f),A(.11f,.3f),A(.11f,-1.9f));
+                    mesh.Face("White Paint",A(-.45f,.3f),A(0,1.9f),A(.45f,.3f),A(.45f,.3f));
+                }
+            }
             for(int side=-1;side<=1;side+=2)
             {
-                Paint("Yellow Paint",side*.11f,.043f,7,length-7);
-                Paint("White Paint",side*(width-.32f),.075f,7,length-7);
+                if(!oneWay) Paint("Yellow Paint",side*.11f,.043f,7,length-7);
+                Paint(oneWay && side==-flow ? "Yellow Paint" : "White Paint",side*(width-.32f),.075f,7,length-7);
                 if(!walks) continue;
                 float x=side*(width+1.7f);
                 mesh.Box("NY Sidewalk",P(x,length*.5f,-.08f),r*1.68f,f*(length*.5f-7),.22f);
@@ -82,8 +101,8 @@ namespace RoadRage.UnityRemake
             bool Own(float d)=>d>=segStart && d<segEnd;
             if (east)
             {
-                if(Own(Exit15)) StreetStrip(mesh,RampStart,Inner(row,0),5.6f,false);
-                if(Own(row[^1].Main)) StreetStrip(mesh,Inner(row,row.Length-1),RampEnd,5.6f,false);
+                if(Own(Exit15)) StreetStrip(mesh,RampStart,Inner(row,0),5.6f,false,1);
+                if(Own(row[^1].Main)) StreetStrip(mesh,Inner(row,row.Length-1),RampEnd,5.6f,false,1);
             }
             for(int i=0;i<row.Length;i++)
             {
@@ -95,7 +114,7 @@ namespace RoadRage.UnityRemake
                 var b=Outer(row,i);
                 var dir=(b-a).normalized;
                 if (!east) a+=dir*(RoadPath.HalfWidth-.5f);
-                StreetStrip(mesh,a,b+dir*7,5.3f);
+                StreetStrip(mesh,a,b+dir*7,5.3f,true,row[i].CrossFlow);
                 // Continue the street wall around the outside of the playable grid.
                 if(i==0 || i==row.Length-1)
                 {
@@ -109,7 +128,7 @@ namespace RoadRage.UnityRemake
                 var tangent=(d-b).normalized;
                 var outside=Vector3.Cross(Vector3.up,tangent).normalized;
                 StreetWall(mesh,b+tangent*12+outside*13,d-tangent*12+outside*13,outside,row[i].Number+71);
-                StreetStrip(mesh,i==0 ? b-tangent*6 : b,i+2==row.Length ? d+tangent*6 : d,6.7f);
+                StreetStrip(mesh,i==0 ? b-tangent*6 : b,i+2==row.Length ? d+tangent*6 : d,6.7f,true,row[i].AlongFlow);
                 // Fill the actual quadrilateral between neighbouring mapped streets.
                 // Leave sidewalks around all four edges, even on skewed blocks.
                 Vector3 P(float u,float v)=>Vector3.Lerp(Vector3.Lerp(a,b,u),Vector3.Lerp(c,d,u),v);
