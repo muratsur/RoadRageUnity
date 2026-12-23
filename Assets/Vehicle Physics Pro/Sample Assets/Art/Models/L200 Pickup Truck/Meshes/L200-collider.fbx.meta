@@ -1,78 +1,164 @@
 fileFormatVersion: 2
 guid: f5c754d5b1559324fb6d0cb44611cdd4
-timeCreated: 1440549005
-licenseType: Store
+AssetOrigin:
+  serializedVersion: 1
+  productId: 153556
+  packageName: Vehicle Physics Pro - Community Edition
+  packageVersion: 1.7
+  assetPath: Assets/Vehicle Physics Pro/Sample Assets/Art/Models/L200 Pickup Truck/Meshes/L200-collider.fbx
+  uploadId: 779743
 ModelImporter:
-  serializedVersion: 19
-  fileIDToRecycleName:
-    100000: //RootNode
-    100002: Mesh Object
-    100004: Mesh Object.001
-    100006: Base
-    100008: Top
-    400000: //RootNode
-    400002: Mesh Object
-    400004: Mesh Object.001
-    400006: Base
-    400008: Top
-    2300000: Mesh Object
-    2300002: Mesh Object.001
-    2300004: Base
-    2300006: Top
-    3300000: Mesh Object
-    3300002: Mesh Object.001
-    3300004: Base
-    3300006: Top
-    4300000: Mesh Object.001
-    4300002: Mesh Object
-    4300004: Base
-    4300006: Top
+  serializedVersion: 24501
+  internalIDToNameTable:
+  - first:
+      1: 100000
+    second: //RootNode
+  - first:
+      1: 100002
+    second: Mesh Object
+  - first:
+      1: 100004
+    second: Mesh Object.001
+  - first:
+      1: 100006
+    second: Base
+  - first:
+      1: 100008
+    second: Top
+  - first:
+      4: 400000
+    second: //RootNode
+  - first:
+      4: 400002
+    second: Mesh Object
+  - first:
+      4: 400004
+    second: Mesh Object.001
+  - first:
+      4: 400006
+    second: Base
+  - first:
+      4: 400008
+    second: Top
+  - first:
+      23: 2300000
+    second: Mesh Object
+  - first:
+      23: 2300002
+    second: Mesh Object.001
+  - first:
+      23: 2300004
+    second: Base
+  - first:
+      23: 2300006
+    second: Top
+  - first:
+      33: 3300000
+    second: Mesh Object
+  - first:
+      33: 3300002
+    second: Mesh Object.001
+  - first:
+      33: 3300004
+    second: Base
+  - first:
+      33: 3300006
+    second: Top
+  - first:
+      43: 4300000
+    second: Mesh Object.001
+  - first:
+      43: 4300002
+    second: Mesh Object
+  - first:
+      43: 4300004
+    second: Base
+  - first:
+      43: 4300006
+    second: Top
+  externalObjects: {}
   materials:
-    importMaterials: 0
+    materialImportMode: 0
     materialName: 0
     materialSearch: 1
+    materialLocation: 1
+    searchTexturesGlobally: 1
   animations:
     legacyGenerateAnimations: 4
     bakeSimulation: 0
-    resampleRotations: 1
+    resampleCurves: 1
     optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
     motionNodeName: 
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 
     animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
     animationCompression: 1
     animationRotationError: 0.5
     animationPositionError: 0.5
     animationScaleError: 0.5
     animationWrapMode: 0
     extraExposedTransformPaths: []
+    extraUserProperties: []
     clipAnimations: []
     isReadable: 1
   meshes:
     lODScreenPercentages: []
     globalScale: 1
-    meshCompression: 0
+    meshCompression: 2
     addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 0
+    importVisibility: 0
     importBlendShapes: 1
+    importCameras: 0
+    importLights: 0
+    nodeNameCollisionStrategy: 0
+    fileIdsGeneration: 1
     swapUVChannels: 0
     generateSecondaryUV: 0
     useFileUnits: 1
-    optimizeMeshForGPU: 1
     keepQuads: 0
     weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
+    meshOptimizationFlags: -1
+    indexFormat: 1
     secondaryUVAngleDistortion: 8
     secondaryUVAreaDistortion: 15.000001
     secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 0
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
     secondaryUVPackMargin: 4
     useFileScale: 1
+    strictVertexDataChecks: 0
   tangentSpace:
     normalSmoothAngle: 60
     normalImportMode: 0
     tangentImportMode: 4
+    normalCalculationMode: 0
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 1
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 1
+  referencedClips: []
   importAnimation: 1
-  copyAvatar: 0
   humanDescription:
+    serializedVersion: 3
     human: []
     skeleton: []
     armTwist: 0.5
@@ -82,19 +168,20 @@ ModelImporter:
     armStretch: 0.05
     legStretch: 0.05
     feetSpacing: 0
+    globalScale: 1
     rootMotionBoneName: 
     hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 0
   lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
   animationType: 0
   humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 0
+  importBlendShapeDeformPercent: 0
+  remapMaterialsIfMaterialImportModeIsNone: 1
   additionalBone: 0
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 153556
-  packageName: Vehicle Physics Pro - Community Edition
-  packageVersion: 1.7
-  assetPath: Assets/Vehicle Physics Pro/Sample Assets/Art/Models/L200 Pickup Truck/Meshes/L200-collider.fbx
-  uploadId: 779743

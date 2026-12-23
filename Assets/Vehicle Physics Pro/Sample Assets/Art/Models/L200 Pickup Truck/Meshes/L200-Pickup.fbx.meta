@@ -1,50 +1,141 @@
 fileFormatVersion: 2
 guid: 67f567dc2cac78248aaae038bc8f4676
+AssetOrigin:
+  serializedVersion: 1
+  productId: 153556
+  packageName: Vehicle Physics Pro - Community Edition
+  packageVersion: 1.7
+  assetPath: Assets/Vehicle Physics Pro/Sample Assets/Art/Models/L200 Pickup Truck/Meshes/L200-Pickup.fbx
+  uploadId: 779743
 ModelImporter:
-  serializedVersion: 22
-  fileIDToRecycleName:
-    100000: Glass
-    100002: //RootNode
-    100004: TruckBody
-    100006: WheelFL
-    100008: WheelFR
-    100010: WheelRL
-    100012: WheelRR
-    100014: WiperLeft
-    100016: WiperRight
-    400000: Glass
-    400002: //RootNode
-    400004: TruckBody
-    400006: WheelFL
-    400008: WheelFR
-    400010: WheelRL
-    400012: WheelRR
-    400014: WiperLeft
-    400016: WiperRight
-    2300000: Glass
-    2300002: TruckBody
-    2300004: WheelFL
-    2300006: WheelFR
-    2300008: WheelRL
-    2300010: WheelRR
-    2300012: WiperLeft
-    2300014: WiperRight
-    3300000: Glass
-    3300002: TruckBody
-    3300004: WheelFL
-    3300006: WheelFR
-    3300008: WheelRL
-    3300010: WheelRR
-    3300012: WiperLeft
-    3300014: WiperRight
-    4300000: TruckBody
-    4300002: WheelRR
-    4300004: WheelRL
-    4300006: WheelFR
-    4300008: WheelFL
-    4300010: WiperRight
-    4300012: WiperLeft
-    4300014: Glass
+  serializedVersion: 24501
+  internalIDToNameTable:
+  - first:
+      1: 100000
+    second: Glass
+  - first:
+      1: 100002
+    second: //RootNode
+  - first:
+      1: 100004
+    second: TruckBody
+  - first:
+      1: 100006
+    second: WheelFL
+  - first:
+      1: 100008
+    second: WheelFR
+  - first:
+      1: 100010
+    second: WheelRL
+  - first:
+      1: 100012
+    second: WheelRR
+  - first:
+      1: 100014
+    second: WiperLeft
+  - first:
+      1: 100016
+    second: WiperRight
+  - first:
+      4: 400000
+    second: Glass
+  - first:
+      4: 400002
+    second: //RootNode
+  - first:
+      4: 400004
+    second: TruckBody
+  - first:
+      4: 400006
+    second: WheelFL
+  - first:
+      4: 400008
+    second: WheelFR
+  - first:
+      4: 400010
+    second: WheelRL
+  - first:
+      4: 400012
+    second: WheelRR
+  - first:
+      4: 400014
+    second: WiperLeft
+  - first:
+      4: 400016
+    second: WiperRight
+  - first:
+      23: 2300000
+    second: Glass
+  - first:
+      23: 2300002
+    second: TruckBody
+  - first:
+      23: 2300004
+    second: WheelFL
+  - first:
+      23: 2300006
+    second: WheelFR
+  - first:
+      23: 2300008
+    second: WheelRL
+  - first:
+      23: 2300010
+    second: WheelRR
+  - first:
+      23: 2300012
+    second: WiperLeft
+  - first:
+      23: 2300014
+    second: WiperRight
+  - first:
+      33: 3300000
+    second: Glass
+  - first:
+      33: 3300002
+    second: TruckBody
+  - first:
+      33: 3300004
+    second: WheelFL
+  - first:
+      33: 3300006
+    second: WheelFR
+  - first:
+      33: 3300008
+    second: WheelRL
+  - first:
+      33: 3300010
+    second: WheelRR
+  - first:
+      33: 3300012
+    second: WiperLeft
+  - first:
+      33: 3300014
+    second: WiperRight
+  - first:
+      43: 4300000
+    second: TruckBody
+  - first:
+      43: 4300002
+    second: WheelRR
+  - first:
+      43: 4300004
+    second: WheelRL
+  - first:
+      43: 4300006
+    second: WheelFR
+  - first:
+      43: 4300008
+    second: WheelFL
+  - first:
+      43: 4300010
+    second: WiperRight
+  - first:
+      43: 4300012
+    second: WiperLeft
+  - first:
+      43: 4300014
+    second: Glass
   externalObjects:
   - first:
       type: UnityEngine:Material
@@ -62,18 +153,18 @@ ModelImporter:
       name: Wheel
     second: {fileID: 2100000, guid: a993095f4e1e3c340a1ef25a85a84c7a, type: 2}
   materials:
-    importMaterials: 1
+    materialImportMode: 1
     materialName: 0
     materialSearch: 1
     materialLocation: 0
+    searchTexturesGlobally: 1
   animations:
     legacyGenerateAnimations: 4
     bakeSimulation: 0
     resampleCurves: 1
     optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
     motionNodeName: 
-    rigImportErrors: 
-    rigImportWarnings: 
     animationImportErrors: 
     animationImportWarnings: 
     animationRetargetingWarnings: 
@@ -92,34 +183,57 @@ ModelImporter:
   meshes:
     lODScreenPercentages: []
     globalScale: 1
-    meshCompression: 0
+    meshCompression: 2
     addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importPhysicalCameras: 0
     importVisibility: 0
     importBlendShapes: 1
     importCameras: 0
     importLights: 0
+    nodeNameCollisionStrategy: 0
+    fileIdsGeneration: 1
     swapUVChannels: 0
     generateSecondaryUV: 0
     useFileUnits: 1
-    optimizeMeshForGPU: 1
     keepQuads: 0
     weldVertices: 1
+    bakeAxisConversion: 0
     preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    generateMeshLods: 0
+    meshLodGenerationFlags: 0
+    maximumMeshLod: -1
+    importUVs: -1
+    importVertexColors: 1
+    meshOptimizationFlags: -1
     indexFormat: 1
     secondaryUVAngleDistortion: 8
     secondaryUVAreaDistortion: 15.000001
     secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 0
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
     secondaryUVPackMargin: 4
     useFileScale: 1
+    strictVertexDataChecks: 0
   tangentSpace:
     normalSmoothAngle: 60
     normalImportMode: 0
     tangentImportMode: 4
     normalCalculationMode: 0
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 1
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+    calculateBlendshapeNormalsDeltaFromImportedNormals: 1
+  referencedClips: []
   importAnimation: 1
-  copyAvatar: 0
   humanDescription:
-    serializedVersion: 2
+    serializedVersion: 3
     human: []
     skeleton: []
     armTwist: 0.5
@@ -129,22 +243,20 @@ ModelImporter:
     armStretch: 0.05
     legStretch: 0.05
     feetSpacing: 0
+    globalScale: 1
     rootMotionBoneName: 
-    rootMotionBoneRotation: {x: 0, y: 0, z: 0, w: 1}
     hasTranslationDoF: 0
     hasExtraRoot: 0
     skeletonHasParents: 0
   lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
   animationType: 0
   humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 0
+  importBlendShapeDeformPercent: 0
+  remapMaterialsIfMaterialImportModeIsNone: 1
   additionalBone: 0
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 153556
-  packageName: Vehicle Physics Pro - Community Edition
-  packageVersion: 1.7
-  assetPath: Assets/Vehicle Physics Pro/Sample Assets/Art/Models/L200 Pickup Truck/Meshes/L200-Pickup.fbx
-  uploadId: 779743

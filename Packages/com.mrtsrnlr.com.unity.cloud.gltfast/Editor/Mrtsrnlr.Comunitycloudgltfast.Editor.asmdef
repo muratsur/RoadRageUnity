@@ -1,0 +1,10 @@
+{
+    "name": "Mrtsrnlr.Comunitycloudgltfast.Editor",
+    "references": [
+      "Mrtsrnlr.Comunitycloudgltfast"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}

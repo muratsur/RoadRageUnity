@@ -93,6 +93,7 @@ namespace RoadRage.UnityRemake
         /// repeat is far beyond any run length).
         public static float CenterX(float distance)
         {
+            if (CircuitCenter != null) return CircuitCenter(distance).x;
             if (Route != null) return Route.X(distance);
             // Scaled, not re-shaped. The three sines stay in the same proportion so a
             // bend still has the same character - a long sweep with a shorter wander on
@@ -107,14 +108,21 @@ namespace RoadRage.UnityRemake
         /// stay modest because the chase camera sits low and steep grades hide the road.
         public static float CenterY(float distance)
         {
+            if (CircuitCenter != null) return CircuitCenter(distance).y;
             if (Route != null) return Route.Y(distance);
             var scale = ElevationScaleAt(distance);
             return (9f * Mathf.Sin(distance / 197f + 0.9f)
                 + 3.5f * Mathf.Sin(distance / 83f - 0.3f)) * scale;
         }
 
+        public static System.Func<float, Vector3> CircuitCenter;
+
+        public static float StationNear(Vector3 p, float hint) => CircuitCenter == null ? p.z
+            : hint + Vector3.Dot(p - Center(hint), Forward(hint));
+
         public static Vector3 Center(float distance, float height = 0f) =>
-            new(CenterX(distance), CenterY(distance) + height, distance);
+            CircuitCenter != null ? CircuitCenter(distance) + Vector3.up * height
+                : new Vector3(CenterX(distance), CenterY(distance) + height, distance);
 
         /// Flat tangent - used for lateral maths so lane offsets stay horizontal on a
         /// gradient rather than shrinking as the road pitches.
@@ -402,6 +410,22 @@ namespace RoadRage.UnityRemake
         private float laneDrift;
         private float separation;
         /// Enough to clear a neighbouring lane, not enough to launch a car off the road.
+        internal static bool CityTraffic;
+        internal static float CityRush;
+
+        private bool ClearToPass(float direction)
+        {
+            float drift=OvertakeDrift(direction);
+            float target=LaneOffset-laneDrift+drift;
+            if (Mathf.Abs(drift)<2.8f || target*LaneOffset<=0) return false;
+            foreach(var other in ActiveCars)
+            {
+                if (!other || other==this || !other.isActiveAndEnabled) continue;
+                float gap=other.ContactDistance-RoadDistance;
+                if (gap>=-14 && gap<=22 && Mathf.Abs(other.ContactLateral-target)<2.6f) return false;
+            }
+            return true;
+        }
         private const float MaxSeparation = 4.5f;
         /// How fast a car eases back to its lane once nothing is touching it. Slow
         /// enough that it does not simply drive back into the car it was pushed off.
@@ -829,6 +853,7 @@ namespace RoadRage.UnityRemake
         /// lights, and a car braking for an invisible junction on a country road is worse
         /// than one that never stops - the shipped Godot build gates it the same way.
         public static bool SignalsActive;
+        public static System.Func<float, float, float> MappedStopLine;
 
         /// Whether AI-vs-AI head-on wrecks may happen in this biome. On a single-lane
         /// road a wreck blocks the whole carriageway and everything behind it piles up
@@ -863,6 +888,7 @@ namespace RoadRage.UnityRemake
         /// together starts together. Wall time, not game time: the signal keeps its rhythm
         /// through a hitstop or a slow-motion takedown.
         public static bool SignalRed => Time.time % SignalCycle < SignalRedFor;
+        public static bool SignalAmber => Time.time % SignalCycle >= SignalCycle - 1.5f;
 
         /// Holds a car at the stop line for the whole red, and lets one already past it
         /// clear the junction rather than stopping in the middle of it.
@@ -874,7 +900,7 @@ namespace RoadRage.UnityRemake
         {
             if (!SignalsActive || IsWreck || IsFleeing || !SignalRed) return step;
 
-            var line = Direction > 0f
+            var line = MappedStopLine != null ? MappedStopLine(from, Direction) : Direction > 0f
                 ? (Mathf.Floor(from / SignalSpacing) + 1f) * SignalSpacing - StopLineSetback
                 : Mathf.Floor(from / SignalSpacing) * SignalSpacing + StopLineSetback;
             var ahead = (line - from) * Direction;
@@ -1083,7 +1109,7 @@ namespace RoadRage.UnityRemake
         private void TrackRagdoll()
         {
             var p = transform.position;
-            RoadDistance = p.z;
+            RoadDistance = RoadPath.StationNear(p, RoadDistance);
             separation = 0f;
             laneDrift = Vector3.Dot(p - RoadPath.Center(RoadDistance), RoadPath.Right(RoadDistance)) -
                         RoadPath.LaneLateral(RoadDistance, LaneFraction);
@@ -1143,6 +1169,7 @@ namespace RoadRage.UnityRemake
             if (!IsWreck)
             {
                 var desiredSpeed = cruiseSpeedKph;
+                if (!IsEmergency && CityRush>0) desiredSpeed*=1-CityRush*(.21f+.13f*Mathf.PerlinNoise(RoadDistance*.002f,.35f));
                 var nearestGap = float.MaxValue;
                 var blockerOffset = 0f;
                 var blockerRoadDistance = 0f;
@@ -1245,6 +1272,8 @@ namespace RoadRage.UnityRemake
                         overtakeDir = Mathf.Sign(LaneOffset - blockerOffset);
                         if (Mathf.Abs(overtakeDir) < 0.01f) overtakeDir = variationSeed % 2 == 0 ? 1f : -1f;
                     }
+                    if (CityTraffic && !sameBlocker && !ClearToPass(overtakeDir))
+                        overtakeDir=ClearToPass(-overtakeDir) ? -overtakeDir : 0;
                     overtakeBlockerRoad = blockerRoadDistance;
                     overtakeDriftTarget = OvertakeDrift(overtakeDir);
                 }

@@ -55,3 +55,38 @@ Assets/Resources/Biomes/Mountains/**/*.fbx -filter binary
 Assets/Resources/Biomes/Cliffs/**/*.jpg -filter binary
 Assets/Resources/Biomes/Cliffs/**/*.png -filter binary
 Assets/Resources/Biomes/Cliffs/**/*.fbx -filter binary
+
+# Kept out of LFS (the LFS budget is spent): Manhattan city, park and the car, building
+# and village files changed with them. Must stay below the *.ext LFS rules above.
+Assets/Resources/Biomes/ManhattanGIS/**/*.fbx -filter binary
+Assets/Resources/Biomes/ManhattanGIS/**/*.obj -filter binary
+Assets/Resources/Biomes/ManhattanGIS/**/*.png -filter binary
+Assets/Resources/Biomes/NewYork/Park/**/*.jpg -filter binary
+Assets/Resources/Biomes/MoselVillage/Meshes/SM_house_1.fbx -filter binary
+Assets/Resources/Biomes/MoselVillage/Meshes/SM_house_2.fbx -filter binary
+Assets/Resources/Biomes/MoselVillage/Meshes/SM_house_3.fbx -filter binary
+Assets/Resources/Biomes/MoselVillage/Meshes/SM_house_4.fbx -filter binary
+Assets/Resources/Biomes/MoselVillage/Textures/T_house_1_D.jpg -filter binary
+Assets/Resources/Biomes/MoselVillage/Textures/T_house_2_D.jpg -filter binary
+Assets/Resources/Biomes/MoselVillage/Textures/T_house_3_D.jpg -filter binary
+Assets/Resources/Biomes/MoselVillage/Textures/T_house_4_D.jpg -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00004_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00009_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00024_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00083_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00188_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00274_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00275_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00276_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00286_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00287_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00288_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00904_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00905_LOD_0.fbx -filter binary
+Assets/Resources/Buildings/USA_VRBN/Building_00906_LOD_0.fbx -filter binary
+Assets/Resources/CountryCars/car_estate_de_h1.5/texture_paint_base.png -filter binary
+Assets/Resources/CountryCars/car_estate_de_h1.5/texture_paint_mask.png -filter binary
+Assets/Resources/CountryCars/car_sedan_de_h1.45/texture_paint_base.png -filter binary
+Assets/Resources/CountryCars/car_sedan_de_h1.45/texture_paint_colour.png -filter binary
+Assets/Resources/CountryCars/car_sedan_de_h1.45/texture_paint_mask.png -filter binary
+Packages/com.mrtsrnlr.com.unity.cloud.gltfast/Documentation/images/example.png -filter binary

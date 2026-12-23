@@ -1,5 +1,13 @@
 fileFormatVersion: 2
 guid: cd8f2744e56f1b948a405f01ac9bd54a
+AssetOrigin:
+  serializedVersion: 1
+  productId: 312286
+  packageName: "Neon Pulse \u2013 Free Action Arcade Music Pack"
+  packageVersion: 1.0
+  assetPath: "Assets/Soma Animus/Neon Pulse \u2013 Free Action Arcade Music Pack/02
+    - Synthstorm [Loop] - Soma Animus.wav"
+  uploadId: 736127
 AudioImporter:
   externalObjects: {}
   serializedVersion: 8
@@ -12,7 +20,25 @@ AudioImporter:
     quality: 1
     conversionMode: 0
     preloadAudioData: 0
-  platformSettingOverrides: {}
+  platformSettingOverrides:
+    Android:
+      serializedVersion: 2
+      loadType: 0
+      sampleRateSetting: 0
+      sampleRateOverride: 44100
+      compressionFormat: 1
+      quality: 0.45
+      conversionMode: 0
+      preloadAudioData: 0
+    iPhone:
+      serializedVersion: 2
+      loadType: 0
+      sampleRateSetting: 0
+      sampleRateOverride: 44100
+      compressionFormat: 1
+      quality: 0.45
+      conversionMode: 0
+      preloadAudioData: 0
   forceToMono: 0
   normalize: 1
   loadInBackground: 0
@@ -21,11 +47,3 @@ AudioImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
-AssetOrigin:
-  serializedVersion: 1
-  productId: 312286
-  packageName: "Neon Pulse \u2013 Free Action Arcade Music Pack"
-  packageVersion: 1.0
-  assetPath: "Assets/Soma Animus/Neon Pulse \u2013 Free Action Arcade Music Pack/02
-    - Synthstorm [Loop] - Soma Animus.wav"
-  uploadId: 736127

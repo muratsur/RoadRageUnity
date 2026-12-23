@@ -1,0 +1,14 @@
+{
+    "name": "Mrtsrnlr.Comunitycloudgltfast.Editor.Tests",
+    "references": [
+        "Mrtsrnlr.Comunitycloudgltfast.Editor",
+        "Mrtsrnlr.Comunitycloudgltfast"
+    ],
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": []
+}

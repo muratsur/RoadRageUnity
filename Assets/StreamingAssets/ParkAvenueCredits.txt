@@ -1,0 +1,98 @@
+Business and transit locations © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+The park_places.csv database is available under ODbL 1.0
+https://opendatacommons.org/licenses/odbl/1-0/
+The columns use metres northbound and right of Park Avenue from E 46th Street.
+Business names and storefront designs are fictional.
+
+Park Avenue facade photography — Wikimedia Commons
+
+The game projects selected wall sections onto building meshes, adjusts perspective, repeats some sections and adds lighting, colour and reflections. Each photograph and its adapted facade texture retain the Creative Commons license listed below.
+
+Locations and building records from NYC Open Data
+https://data.cityofnewyork.us/d/5zhs-2jue
+https://data.cityofnewyork.us/d/64uk-42ks
+https://data.cityofnewyork.us/d/inkn-q76z
+
+350 Park Avenue — 350 Park Avenue.jpg
+Reading Tom
+https://commons.wikimedia.org/wiki/File:350_Park_Avenue.jpg
+CC BY 2.0  https://creativecommons.org/licenses/by/2.0
+
+390 Park Avenue — Lever House Curtain wall.jpg
+Seth Tisue from Boston, MA, USA.
+
+https://www.flickr.com/photos/tisue/
+https://commons.wikimedia.org/wiki/File:Lever_House_Curtain_wall.jpg
+CC BY-SA 2.0  https://creativecommons.org/licenses/by-sa/2.0
+
+425 Park Avenue — 425 Park Avenue 001.jpg
+Kidfly182
+https://commons.wikimedia.org/wiki/File:425_Park_Avenue_001.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+535 Park Avenue — 535 Park Avenue, between 61 and 62nd Street, Lenox Hill, Upper East Side, Manhattan.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:535_Park_Avenue,_between_61_and_62nd_Street,_Lenox_Hill,_Upper_East_Side,_Manhattan.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+580 Park Avenue — 580 Park Avenue HDR 2022 jeh.jpg
+Jim.henderson
+https://commons.wikimedia.org/wiki/File:580_Park_Avenue_HDR_2022_jeh.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+730 Park Avenue — 730 Park Avenue (55515226186).jpg
+ajay_suresh
+https://commons.wikimedia.org/wiki/File:730_Park_Avenue_(55515226186).jpg
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0
+
+740 Park Avenue — 740 Park Avenue, 71st Street, Lenox Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:740_Park_Avenue,_71st_Street,_Lenox_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+760 Park Avenue — 760 Park Avenue, 72nd Street, Lenox Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:760_Park_Avenue,_72nd_Street,_Lenox_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+812 Park Avenue — 812 Park Avenue, 75th Street, Carnegie Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:812_Park_Avenue,_75th_Street,_Carnegie_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+840 Park Avenue — 840 Park Avenue, 76th Street, Carnegie Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:840_Park_Avenue,_76th_Street,_Carnegie_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+860 Park Avenue — 860 Park Avenue, 77th Street, Carnegie Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:860_Park_Avenue,_77th_Street,_Carnegie_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+910 Park Avenue — 910 Park Avenue HRD 2022 jeh.jpg
+Jim.henderson
+https://commons.wikimedia.org/wiki/File:910_Park_Avenue_HRD_2022_jeh.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+925 Park Avenue — 925 Park Avenue, 80th Street, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:925_Park_Avenue,_80th_Street,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+960 Park Avenue — 960 Park Avenue, 82nd Street, Carnegie Hill, Upper East Side, Manhattan, Apr 21 2024.jpg
+Deans Charbal
+https://commons.wikimedia.org/wiki/File:960_Park_Avenue,_82nd_Street,_Carnegie_Hill,_Upper_East_Side,_Manhattan,_Apr_21_2024.jpg
+CC BY-SA 4.0  https://creativecommons.org/licenses/by-sa/4.0
+
+Manhattan circuit road geometry © OpenStreetMap contributors, ODbL 1.0
+Routing by OSRM https://project-osrm.org/
+Building dimensions and ground elevations from NYC Open Data, Building Footprints
+https://data.cityofnewyork.us/d/5zhs-2jue
+NYC street centerlines https://data.cityofnewyork.us/d/inkn-q76z
+
+New York Harbor shoreline, piers and Hudson buildings © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright (ODbL 1.0). Extract via Overpass.
+NYC Open Data Borough Boundaries https://data.cityofnewyork.us/d/gthc-hcne
+NYC Open Data Building Footprints https://data.cityofnewyork.us/d/5zhs-2jue

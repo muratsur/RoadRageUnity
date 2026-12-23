@@ -1,0 +1,129 @@
+"""Bake NYC Open Data Centerline inkn-q76z junctions to a runtime table.
+Run python Tools/Terrain/bake_side_streets.py --fetch from the project root.
+Park Avenue and fdr_realmap must already have been baked.
+"""
+import json, math, struct, sys
+from collections import defaultdict
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import urlretrieve
+import numpy as np
+
+directions={}
+def survey(region,bbox):
+    path=Path('Logs')/(region+'Flow.json')
+    if '--fetch' in sys.argv:
+        args=urlencode({'$select':'the_geom,physicalid,full_street_name,streetwidth,trafdir',
+                        '$where':'within_box(the_geom,'+bbox+')','$limit':30000,'$order':'physicalid'})
+        urlretrieve('https://data.cityofnewyork.us/resource/inkn-q76z.json?'+args,path)
+    rows=json.loads(path.read_bytes())
+    assert 0<len(rows)<30000
+    roads=defaultdict(lambda: defaultdict(set))
+    flow=defaultdict(lambda: defaultdict(set))
+    directions[id(roads)]=flow
+    for row in rows:
+        name=' '.join(row.get('full_street_name','').split())
+        for line in row['the_geom']['coordinates']:
+            u,v=tuple(line[0]),tuple(line[-1])
+            roads[name][u].add(v)
+            roads[name][v].add(u)
+            if row.get('trafdir') in ('FT','TW'): flow[name][u].add(v)
+            if row.get('trafdir') in ('TF','TW'): flow[name][v].add(u)
+    return roads
+
+east=survey('East','40.811,-73.978,40.738,-73.921')
+west=survey('West','40.799,-74.021,40.709,-73.986')
+def reachable(graph,starts,targets):
+    seen=set(starts)
+    todo=list(starts)
+    while todo:
+        node=todo.pop()
+        if node in targets:
+            return True
+        for neighbour in graph[node]-seen:
+            seen.add(neighbour)
+            todo.append(neighbour)
+    return False
+
+def verify_grid(roads,prefix,nums,main,avenue):
+    # Shared nodes and paths are required. A nearby street on a bridge
+    # can project to the same station without providing a turn.
+    previous=None
+    for number in nums:
+        street=f'{prefix} {number} ST'
+        nodes=roads[street].keys() & roads[avenue].keys()
+        assert reachable(roads[street],nodes,roads[main]),(street,main,avenue)
+        if previous:
+            assert reachable(roads[avenue],nodes,previous),(street,avenue)
+        previous=nodes
+
+for parallel in ['MADISON AVE','LEXINGTON AVE']:
+    verify_grid(east,'E',range(48,94),'PARK AVE',parallel)
+verify_grid(east,'E',[107,106,105,102],'FRANKLIN D ROOSEVELT DR','1 AVE')
+verify_grid(west,'W',[*range(45,53),54],'12 AVE','11 AVE')
+
+def junction(roads,street,avenue):
+    pts=roads[street].keys() & roads[avenue].keys()
+    assert pts,(street,avenue)
+    return np.mean(sorted(pts),axis=0)
+
+real=np.loadtxt('Tools/Terrain/fdr_realmap.csv',delimiter=',',skiprows=1)
+def fdr(p):
+    v=np.array(p)*[111320*math.cos(math.radians(40.75)),111050]
+    z,x,y,e,n=real[np.argmin(np.linalg.norm(real[:,1:3]-v,axis=1))]
+    return z+(v[0]-x)*e+(v[1]-y)*n,(v[0]-x)*n-(v[1]-y)*e
+
+park=np.array([junction(east,f'E {n} ST','PARK AVE') for n in range(46,97)])
+scale=np.array([84450.,111050.])
+up=(park[-1]-park[0])*scale
+up/=np.linalg.norm(up)
+data=Path('Assets/Resources/Biomes/Routes/park_avenue.bytes').read_bytes()
+assert struct.unpack_from('<4sI',data)==(b'PA01',51)
+def avenue(name):
+    for i in range(2,48):
+        z=struct.unpack_from('<f',data,12+8*i)[0]
+        v=(junction(east,f'E {46+i} ST',name)-park[i])*scale
+        yield 46+i,z,z+v@up,v@[up[1],-up[0]]
+
+def waterfront(roads,prefix,nums,avenue):
+    for i in nums:
+        street=f'{prefix} {i} ST'
+        pts=[fdr(p) for p in roads[street]]
+        z,x=min(pts,key=lambda p:abs(p[1]))
+        assert abs(x)<16
+        yield i,z,*fdr(junction(roads,street,avenue))
+
+def traffic(graph,starts,ends):
+    forward=reachable(graph,starts,ends)
+    reverse=reachable(graph,ends,starts)
+    if not forward and not reverse: return 2
+    return int(forward)-int(reverse)
+
+def table(name,rows):
+    rows=list(rows)
+    roads,prefix,main,parallel={
+        'Madison':(east,'E','PARK AVE','MADISON AVE'),
+        'Lexington':(east,'E','PARK AVE','LEXINGTON AVE'),
+        'First':(east,'E','FRANKLIN D ROOSEVELT DR','1 AVE'),
+        'Eleventh':(west,'W','12 AVE','11 AVE')}[name]
+    flow=directions[id(roads)]
+    def nodes(i,road):
+        return roads[f'{prefix} {i} ST'].keys() & roads[road].keys()
+    def flags(k,i):
+        cross=traffic(flow[f'{prefix} {i} ST'],nodes(i,main),nodes(i,parallel))
+        along=traffic(flow[parallel],nodes(i,parallel),nodes(rows[k+1][0],parallel)) if k+1<len(rows) else 0
+        return f'{cross},{along}'
+    assert all(b[1]-a[1]>48 and b[2]-a[2]>45 for a,b in zip(rows,rows[1:]))
+    assert all(100<abs(x)<260 for i,z,d,x in rows)
+    return '        internal static readonly Junction[] '+name+' = {\n'+''.join(
+        f'            new({i},{z:.2f}f,{d:.2f}f,{x:.2f}f,{flags(k,i)}),\n' for k,(i,z,d,x) in enumerate(rows))+'        };\n'
+
+out='// Generated by Tools/Terrain/bake_side_streets.py from NYC Open Data Centerline.\nnamespace RoadRage.UnityRemake\n{\n    internal static partial class StreetMap\n    {\n'
+out+=table('Madison',avenue('MADISON AVE'))
+out+=table('Lexington',avenue('LEXINGTON AVE'))
+out+=table('First',waterfront(east,'E',[107,106,105,102],'1 AVE'))
+out+=table('Eleventh',waterfront(west,'W',[*range(45,53),54],'11 AVE'))
+for name,ramp,fn in [('Exit15','FDR DRIVE EXIT 15 SB',min),('Entrance102','FDR DRIVE SB ENTRANCE E 102 ST',max)]:
+    station=fn(fdr(p)[0] for p in east[ramp])
+    out+=f'        internal const float {name}={station:.2f}f;\n'
+Path('Assets/Scripts/StreetMap.Generated.cs').write_text(out+'    }\n}\n',encoding='utf8')
