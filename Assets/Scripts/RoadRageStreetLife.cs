@@ -17,11 +17,12 @@ namespace RoadRage.UnityRemake
     /// offset, exactly as a traffic car is. That also means none of them can be hit -
     /// the car's lateral range stops at the kerb.
     ///
-    /// The pool shares tapered body meshes and three small colour palettes.
+    /// Nearby actors share the waterfront meshes and motion clips. The simple meshes remain a fallback.
     public sealed class StreetLife : MonoBehaviour
     {
         /// The bootstrap enables the pool in mapped Manhattan.
         public bool On;
+        public bool District;
 
         /// Desktop only. The phone tier is failing Gate A already; thirty animated walkers
         /// are not what an unmeasured mobile build needs on top.
@@ -45,12 +46,15 @@ namespace RoadRage.UnityRemake
         private sealed class Walker
         {
             public Transform Root;
+            public RoadRageBootstrap.IStreetFigure Figure;
+            public float Accumulated;
+            public int Slot;
             public Transform LegLeft;
             public Transform LegRight;
             public Transform LeftArm,RightArm;
             public float Distance;
             public float Lateral;
-            public float Speed;
+            public float Speed,Cruise,Pause;
             public float Phase;
             public float Yaw;
             public float Height;
@@ -99,10 +103,36 @@ namespace RoadRage.UnityRemake
             var person=cityPeople[id] ?? (cityPeople[id]=NewWalker(PoolSize+crossing.Length+id));
             cityFrame[id]=Time.frameCount;
             if (!person.Root.gameObject.activeSelf) person.Root.gameObject.SetActive(true);
+            var travel=Vector3.Distance(person.Root.position,position);
             person.Root.SetPositionAndRotation(position,Quaternion.LookRotation(direction));
             person.Idle=!walking;
-            person.Speed=1.35f;
+            person.Speed=Time.deltaTime>0 && travel<.4f ? Mathf.Clamp(travel/Time.deltaTime,.55f,2f) : 1.35f;
             AnimateWalker(person,Time.deltaTime);
+        }
+
+        private Walker preview;
+        internal bool Preview(Transform cam,bool zebra)
+        {
+            if(!visible) return false;
+            if(preview==null || !preview.Root.gameObject.activeInHierarchy)
+            {
+                preview=null;
+                float best=float.MaxValue;
+                IReadOnlyList<Walker> candidates=zebra?(IReadOnlyList<Walker>)crossing:walkers;
+                foreach(var w in candidates)
+                {
+                    if(w==null || w.Riding || !w.Root.gameObject.activeInHierarchy || (!zebra && (w.Side<0 || w.Idle))) continue;
+                    float d=(w.Root.position-RoadPath.Center(lastPlayer)).sqrMagnitude;
+                    if(d<best) {best=d;preview=w;}
+                }
+                if(preview==null) return false;
+            }
+            var target=preview.Root.position+Vector3.up*.98f;
+            var f=RoadPath.Forward(lastPlayer);
+            var r=RoadPath.Right(lastPlayer);
+            var view=target-r*(zebra?3:1.05f)+f*(zebra?5:4)+Vector3.up*.84f;
+            cam.SetPositionAndRotation(view,Quaternion.LookRotation(target-view));
+            return true;
         }
 
         private void LateUpdate()
@@ -120,6 +150,7 @@ namespace RoadRage.UnityRemake
         private Mesh legMesh;
         private Mesh armMesh, hairMesh;
         private Mesh bike;
+        private bool wasAvenue;
         private bool built;
         private bool visible;
         private float lastPlayer = float.NaN;
@@ -168,13 +199,24 @@ namespace RoadRage.UnityRemake
             var step = Time.deltaTime;
             // A biome switch or a -startkm jump moves the road distance by kilometres;
             // everyone is far behind then, so they are re-seeded rather than walked back.
-            if (float.IsNaN(lastPlayer) || Mathf.Abs(player - lastPlayer) > 300f)
+            if (float.IsNaN(lastPlayer) || Mathf.Abs(player - lastPlayer) > 300f || wasAvenue!=RoadRageBootstrap.OnCityRun)
+            {
+                wasAvenue=RoadRageBootstrap.OnCityRun;
                 foreach (var walker in walkers) Place(walker, player);
+                if(wasAvenue) Debug.Log($"RR_CITY_WALKERS rigs={walkers.FindAll(w=>w.Figure!=null).Count} joggers={walkers.FindAll(w=>!w.Riding && w.Cruise>2).Count}");
+            }
             lastPlayer = player;
 
             for (var i = 0; i < walkers.Count; i++)
             {
                 var walker = walkers[i];
+                if(RoadRageBootstrap.OnCityRun)
+                {
+                    if(walker.Distance<player-SpawnBehind || walker.Distance>player+SpawnAhead+40) Place(walker,player);
+                    AvenueStep(walker,step);
+                    Pose(walker,step);
+                    continue;
+                }
                 walker.Waiting = !walker.Idle && RoadRageBootstrap.WaitAtSideStreet(walker.Distance,walker.Direction,
                     walker.Speed*step,walker.Speed,walker.Side<0 || walker.Riding);
                 if (!walker.Idle && !walker.Waiting) walker.Distance += walker.Direction * walker.Speed * step;
@@ -196,15 +238,62 @@ namespace RoadRage.UnityRemake
                     continue;
                 }
                 if (person == null) crossing[i] = person = NewWalker(PoolSize+i);
+                bool resume=!person.Root.gameObject.activeSelf || (point-person.Root.position).sqrMagnitude>4;
                 person.Root.gameObject.SetActive(true);
-                person.Root.SetPositionAndRotation(point+Vector3.up*FootLift,Quaternion.LookRotation(facing));
+                var orientation=Quaternion.LookRotation(facing);
+                if(waiting && !resume) orientation=Quaternion.RotateTowards(person.Root.rotation,orientation,step*275);
+                person.Root.SetPositionAndRotation(point+Vector3.up*FootLift,orientation);
                 person.Idle = waiting;
-                person.Speed = 1.3f;
+                person.Speed = i<8 ? 1.24f : RoadRageBootstrap.ServiceCrossingPace;
                 AnimateWalker(person,step);
             }
         }
 
         /// Puts one walker ahead of the player, on the pavement, going either way.
+        // Avenue pedestrians use two walking lines through the clear strip.
+        // Queue at the ramp until the parallel signal changes, then clear the
+        // crossing even if it changes again before reaching the opposite curb.
+        private void AvenueStep(Walker w,float dt)
+        {
+            float gap=60-Mathf.Repeat(w.Distance,120);
+            float ahead=gap*w.Direction;
+            bool curb=ahead>=8.2f && ahead<10.3f;
+            bool stop=curb && (TrafficCarController.SignalRed || TrafficCarController.SignalAmber);
+            float speed=w.Cruise;
+            float target=w.Riding?3.96f:w.Side*w.Direction>0?4.18f:4.92f;
+            if(w.Idle)
+            {
+                w.Pause-=dt;
+                if(w.Pause<=0) w.Idle=false;
+                else target=4.97f;
+            }
+            if(stop) speed=Mathf.Min(speed,Mathf.Max(0,(ahead-8.55f)*2.8f));
+            if(w.Idle) speed=0;
+            for(int i=0;i<walkers.Count;i++)
+            {
+                var other=walkers[i];
+                if(other==w || other.Side!=w.Side) continue;
+                float delta=(other.Distance-w.Distance)*w.Direction;
+                if(delta<-.65f || delta>4.8f) continue;
+                if(other.Idle || other.Direction==w.Direction && other.Cruise<w.Cruise-.15f)
+                {
+                    if(!stop && Mathf.Abs(other.Lateral-target)<.65f)
+                        target=other.Lateral>4.55f?4.08f:4.98f;
+                }
+                if(other.Direction!=w.Direction && w.Riding && !other.Riding && Mathf.Abs(other.Lateral-target)<.65f)
+                    target=other.Lateral<4.52f?4.94f:3.96f;
+                if(delta>0 && Mathf.Abs(other.Lateral-w.Lateral)<.62f && other.Direction==w.Direction)
+                    speed=Mathf.Min(speed,Mathf.Max(0,(delta-(w.Riding?1.51f:.86f))*1.7f));
+            }
+            w.Lateral=Mathf.MoveTowards(w.Lateral,target,dt*1.05f);
+            w.Speed=Mathf.MoveTowards(w.Speed,speed,dt*(speed<w.Speed?5:2.4f));
+            if(stop) w.Speed=Mathf.Min(w.Speed,Mathf.Max(0,ahead-8.43f)/Mathf.Max(.001f,dt));
+            w.Waiting=w.Speed<.04f;
+            if(!w.Waiting) w.Distance+=w.Direction*w.Speed*dt;
+            float turn=w.Idle?54:w.Waiting?-32:2*Mathf.Sin(Time.time*1.3f+w.Phase);
+            w.Yaw=Mathf.MoveTowardsAngle(w.Yaw,w.Riding?0:w.Side*w.Direction*turn,dt*90);
+        }
+
         private void Place(Walker walker, float player)
         {
             // Squared random keeps the far pavement populated while weighting the pool toward
@@ -221,14 +310,27 @@ namespace RoadRage.UnityRemake
                 if(clear) break;
                 walker.Distance+=3.1f;
             }
-            walker.Lateral = walker.Riding ? .43f : Random.Range(WalkBandNear, WalkBandFar);
+            walker.Lateral = District ? (walker.Riding ? 3.48f : Random.Range(4.06f,4.67f))
+                : walker.Riding ? .43f : Random.Range(WalkBandNear, WalkBandFar);
             walker.Direction = walker.Riding ? walker.Side : Random.value < 0.5f ? 1 : -1;
             walker.Speed = walker.Riding ? 5.2f : Random.Range(1.05f, 1.65f);
             walker.Phase = Random.Range(0f, Mathf.PI * 2f);
-            walker.Yaw = walker.Riding ? 0 : Random.Range(-14f, 14f);
+            walker.Yaw = walker.Riding ? 0 : Random.Range(-3f, 3f);
             walker.Height = Random.Range(0.94f, 1.06f);
             walker.Idle = !walker.Riding && Random.Range(0, IdleEvery) == 0 &&
                 RoadRageBootstrap.PavementHeight(walker.Distance,SidewalkHeight)>=SidewalkHeight;
+            walker.Cruise=walker.Speed;
+            walker.Pause=3.2f+walker.Phase;
+            if(RoadRageBootstrap.OnCityRun)
+            {
+                if(!walker.Riding && walker.Slot%9==4)
+                {
+                    walker.Idle=false;
+                    walker.Cruise=2.52f+walker.Phase*.072f;
+                }
+                walker.Lateral=walker.Riding?3.92f:walker.Side*walker.Direction>0?4.14f:4.94f;
+                walker.Speed=walker.Idle?0:walker.Cruise;
+            }
             walker.Root.localScale = new Vector3(walker.Height, walker.Height, walker.Height);
         }
 
@@ -259,11 +361,31 @@ namespace RoadRage.UnityRemake
             walker.Root.rotation = Quaternion.LookRotation(facing, Vector3.up)
                 * Quaternion.Euler(0f, walker.Yaw, 0f);
 
-            AnimateWalker(walker,step);
+            if(visible) AnimateWalker(walker,step);
         }
 
         private static void AnimateWalker(Walker walker,float step)
         {
+            if(walker.Figure!=null)
+            {
+                walker.Accumulated+=step;
+                // Only throttle the skeleton. Crossing tests always see the current root.
+                var cam=Camera.main;
+                if(cam && (walker.Root.position-cam.transform.position).sqrMagnitude>70*70 &&
+                    (Time.frameCount+walker.Slot)%3!=0 && walker.Accumulated<.08f) return;
+                float dt=walker.Accumulated;
+                walker.Accumulated=0;
+                float pace=walker.Idle || walker.Waiting ? 0 : walker.Speed/walker.Root.localScale.y;
+                if(walker.Riding) walker.Phase+=pace*dt*1.1f;
+                if(RoadRageBootstrap.OnCityRun && !walker.Riding)
+                {
+                    float near=Mathf.Clamp01(1-Mathf.Abs(walker.Distance-TrafficCarController.PlayerDistance-6)/16);
+                    float glance=walker.Side*walker.Direction*(walker.Waiting?-24:walker.Idle?17:-near*26);
+                    walker.Figure.StreetStep(dt,pace,glance);
+                }
+                else walker.Figure.Step(dt,pace,walker.Riding,walker.Phase);
+                return;
+            }
             if (walker.Idle || walker.Waiting)
             {
                 walker.LeftArm.localRotation=walker.RightArm.localRotation=Quaternion.identity;
@@ -322,6 +444,13 @@ namespace RoadRage.UnityRemake
             var walker = new Walker { Riding=index<3, Side=index%2==0 ? 1 : -1 };
             walker.Root = new GameObject($"Pedestrian {index}").transform;
             walker.Root.SetParent(root, false);
+            walker.Slot=index;
+            walker.Figure=RoadRageBootstrap.CreateStreetFigure(index,walker.Root,coats[0],walker.Riding);
+            if(walker.Figure!=null)
+            {
+                if(walker.Riding) Part(walker.Root,bike,trousers[0],Vector3.zero,"Bicycle",ShadowCastingMode.On);
+                return walker;
+            }
 
             var torso=new GameObject("Torso").transform;
             torso.SetParent(walker.Root,false);
@@ -358,9 +487,9 @@ namespace RoadRage.UnityRemake
                 parts.Add(new CombineInstance { mesh=CubeMesh(), transform=Matrix4x4.TRS((a+b)*.5f,
                     Quaternion.FromToRotation(Vector3.up,b-a),new Vector3(diameter,(b-a).magnitude,diameter)) });
             }
-            var crank=new Vector3(0,.31f,.04f);
-            var seat=new Vector3(0,.84f,-.12f);
-            var stem=new Vector3(0,.84f,.47f);
+            var crank=new Vector3(0,.35f,0);
+            var seat=new Vector3(0,.91f,-.205f);
+            var stem=new Vector3(0,.82f,.38f);
             foreach(int side in new[]{-1,1})
             {
                 var hub=new Vector3(0,.35f,side*.56f);
@@ -373,6 +502,7 @@ namespace RoadRage.UnityRemake
                 Tube(hub,side<0?seat:stem,.044f);
                 if(side<0)Tube(hub,crank,.04f);
             }
+            Tube(seat-Vector3.forward*.107f,seat+Vector3.forward*.107f,.099f);
             Tube(crank,seat,.05f);
             Tube(stem,seat,.04f);
             Tube(stem,crank,.05f);

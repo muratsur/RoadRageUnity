@@ -41,7 +41,7 @@ namespace RoadRage.UnityRemake
 
         // Slice the normalized car once per template. Intersect the horizontal
         // outlines with rays from inside the bumpers to follow rounded corners.
-        private void FitServiceLamps(Transform model,string modelName)
+        private void FitServiceLamps(Transform model,string modelName,GameObject lifetime=null)
         {
             if (!TryGetCombinedBounds(model.gameObject, out var bounds)) return;
             float width = bounds.extents.x, length = bounds.extents.z, height = bounds.size.y;
@@ -121,7 +121,9 @@ namespace RoadRage.UnityRemake
                 mesh.SetTriangles(faces,0);
                 mesh.RecalculateNormals();
                 mesh.UploadMeshData(true);
-                lampMeshes.Add(mesh);
+                // Bridge clones share the prototype lenses until that span unloads.
+                if(lifetime!=null) lifetime.AddComponent<OwnedMesh>().Mesh=mesh;
+                else lampMeshes.Add(mesh);
                 var obj=new GameObject(name);
                 obj.transform.SetParent(model,false);
                 obj.AddComponent<MeshFilter>().sharedMesh=mesh;

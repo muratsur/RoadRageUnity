@@ -214,11 +214,18 @@ namespace RoadRage.UnityRemake
             return route;
         }
 
+        internal static byte[] RouteBytes(string key)
+        {
+            if(!key.StartsWith("Colorado/us550",System.StringComparison.Ordinal) && !key.StartsWith("CityRoutes/",System.StringComparison.Ordinal))
+                return Resources.Load<TextAsset>(key)?.bytes;
+            var path=System.IO.Path.Combine(Application.streamingAssetsPath,key+".bytes");
+            return System.IO.File.Exists(path)?System.IO.File.ReadAllBytes(path):null;
+        }
+
         private static RoadRoute LoadRoad(string resourcePath)
         {
-            var asset = Resources.Load<TextAsset>(resourcePath);
-            if (asset == null) return null;
-            var bytes = asset.bytes;
+            var bytes = RouteBytes(resourcePath);
+            if (bytes == null) return null;
             if (bytes.Length < 12 || bytes[0] != 'R' || bytes[1] != 'R' || bytes[2] != 'R' || bytes[3] != 'T')
                 return null;
             var count = System.BitConverter.ToInt32(bytes, 4);
@@ -239,9 +246,8 @@ namespace RoadRage.UnityRemake
 
         private void LoadCover(string resourcePath)
         {
-            var asset = Resources.Load<TextAsset>(resourcePath);
-            if (asset == null) return;
-            var bytes = asset.bytes;
+            var bytes = RouteBytes(resourcePath);
+            if (bytes == null) return;
             if (bytes.Length < 16 || bytes[0] != 'R' || bytes[1] != 'R' || bytes[2] != 'L' || bytes[3] != 'C')
                 return;
             var count = System.BitConverter.ToInt32(bytes, 4);
@@ -260,10 +266,10 @@ namespace RoadRage.UnityRemake
 
         private void LoadPlaces(string resourcePath)
         {
-            var asset = Resources.Load<TextAsset>(resourcePath);
-            if (asset == null) return;
+            var bytes = RouteBytes(resourcePath);
+            if (bytes == null) return;
             var places = new List<(float, string)>();
-            foreach (var line in asset.text.Split('\n'))
+            foreach (var line in System.Text.Encoding.UTF8.GetString(bytes).Split('\n'))
             {
                 var space = line.IndexOf(' ');
                 if (space < 1) continue;
@@ -308,9 +314,8 @@ namespace RoadRage.UnityRemake
 
         private void LoadTerrain(string resourcePath)
         {
-            var asset = Resources.Load<TextAsset>(resourcePath);
-            if (asset == null) return;
-            var bytes = asset.bytes;
+            var bytes = RouteBytes(resourcePath);
+            if (bytes == null) return;
             if (bytes.Length < 16 || bytes[0] != 'R' || bytes[1] != 'R' || bytes[2] != 'T' || (bytes[3] != 'R' && bytes[3] != 'D'))
                 return;
             terrainUnit = bytes[3] == 'D' ? 0.1f : 0.01f;
@@ -378,7 +383,7 @@ namespace RoadRage.UnityRemake
         }
     }
 
-    public sealed class TrafficCarController : MonoBehaviour, IRoadVehicle
+    public sealed partial class TrafficCarController : MonoBehaviour, IRoadVehicle
     {
         private static readonly List<TrafficCarController> ActiveCars = new();
         /// Read-only view for systems that need to act on every car - the ramp director
@@ -408,6 +413,11 @@ namespace RoadRage.UnityRemake
             }
         }
         private float laneDrift;
+        // Local X intent excludes bends in the road and collision separation.
+        internal float LampSteering { get; private set; }
+        internal bool BrakeApplied { get; private set; }
+        internal int LampTrip { get; private set; }
+        private float yieldingSide;
         private float separation;
         /// Enough to clear a neighbouring lane, not enough to launch a car off the road.
         internal static bool CityTraffic;
@@ -530,6 +540,10 @@ namespace RoadRage.UnityRemake
         /// overlapped by ~1.8 m before the hit registered, which is the clipping.
         public float HalfLength { get; private set; } = 2.5f;
         public float HalfWidth { get; private set; } = 1.3f;
+        private float CrushOffset=>fleetDamage && !Ragdolled?(fleetDamage.TailLoss-fleetDamage.NoseLoss)*.5f:0;
+        private float SideOffset=>fleetDamage && !Ragdolled && !rolled?(fleetDamage.LeftLoss-fleetDamage.RightLoss)*.5f:0;
+        private float RemainingWidth=>fleetDamage && !rolled?HalfWidth-(fleetDamage.LeftLoss+fleetDamage.RightLoss)*.5f:HalfWidth;
+        private float RemainingLength=>fleetDamage?HalfLength-(fleetDamage.TailLoss+fleetDamage.NoseLoss)*.5f:HalfLength;
 
         public void SetFootprint(float halfLength, float halfWidth)
         {
@@ -550,9 +564,9 @@ namespace RoadRage.UnityRemake
             get
             {
                 if (Ragdolled) return ragdollExtent.x;
-                if (WreckYaw == 0f) return HalfLength;
+                if (WreckYaw == 0f) return RemainingLength;
                 var yaw = WreckYaw * Mathf.Deg2Rad;
-                return Mathf.Abs(HalfLength * Mathf.Cos(yaw)) + Mathf.Abs(HalfWidth * Mathf.Sin(yaw));
+                return Mathf.Abs(RemainingLength * Mathf.Cos(yaw)) + Mathf.Abs(RemainingWidth * Mathf.Sin(yaw));
             }
         }
 
@@ -562,10 +576,10 @@ namespace RoadRage.UnityRemake
             {
                 if (Ragdolled) return ragdollExtent.y;
                 // On its side a car is as wide as it was tall.
-                var width = rolled ? Mathf.Max(HalfWidth, rollLift * 0.5f) : HalfWidth;
+                var width = rolled ? Mathf.Max(HalfWidth, rollLift * 0.5f) : RemainingWidth;
                 if (WreckYaw == 0f) return width;
                 var yaw = WreckYaw * Mathf.Deg2Rad;
-                return Mathf.Abs(HalfLength * Mathf.Sin(yaw)) + Mathf.Abs(width * Mathf.Cos(yaw));
+                return Mathf.Abs(RemainingLength * Mathf.Sin(yaw)) + Mathf.Abs(width * Mathf.Cos(yaw));
             }
         }
 
@@ -604,6 +618,11 @@ namespace RoadRage.UnityRemake
         /// hull test; a folded rig is its cab and its trailer, each in its own frame.
         public bool Touches(float along, float across, float halfLength, float halfWidth)
         {
+            if (fleetDamage && !FoldedRig)
+            {
+                along -= ContactDistance - RoadDistance;
+                across -= ContactLateral - LaneOffset;
+            }
             if (Mathf.Abs(along) > halfLength + LongitudinalExtent + TrailerSwing ||
                 Mathf.Abs(across) > halfWidth + LateralExtent + TrailerSwing)
                 return false;
@@ -637,10 +656,10 @@ namespace RoadRage.UnityRemake
         // --- IRoadVehicle -------------------------------------------------------
         public float ContactDistance => FoldedRig
             ? RoadDistance + Direction * CabCentre * Mathf.Cos(WreckYaw * Mathf.Deg2Rad)
-            : RoadDistance;
+            : RoadDistance + Direction * (CrushOffset * Mathf.Cos(WreckYaw * Mathf.Deg2Rad) - SideOffset * Mathf.Sin(WreckYaw * Mathf.Deg2Rad));
         public float ContactLateral => FoldedRig
             ? LaneOffset + Direction * CabCentre * Mathf.Sin(WreckYaw * Mathf.Deg2Rad)
-            : LaneOffset;
+            : LaneOffset + Direction * (CrushOffset * Mathf.Sin(WreckYaw * Mathf.Deg2Rad) + SideOffset * Mathf.Cos(WreckYaw * Mathf.Deg2Rad));
         public float ContactHalfLength => FoldedRig
             ? Mathf.Abs(CabHalfLength * Mathf.Cos(WreckYaw * Mathf.Deg2Rad)) + Mathf.Abs(HalfWidth * Mathf.Sin(WreckYaw * Mathf.Deg2Rad))
             : LongitudinalExtent;
@@ -652,11 +671,12 @@ namespace RoadRage.UnityRemake
         /// the pair meeting in the middle.
         /// A car the physics owns cannot be pushed by the pass; everything else moves
         /// round it, as round any wreck lying in the road.
-        public float ContactMass => Ragdolled ? 1000f
+        public float ContactMass => Ragdolled || (Responding && AtScene) ? 1000f
             // A loaded rig is not shoved about by a car, and a wrecked one not at all:
             // at plain footprint mass the player's pickup slid a wrecked truck aside
             // and opened the road.
             // Nor is traffic able to shove any wreck: it stops against it or drives round.
+            : fleetRig && !IsWreck ? FleetMass*3f
             : IsHeavy || IsWreck ? HalfLength * HalfWidth * 60f
             : HalfLength * HalfWidth;
         /// Ragdolled cars stay in: taken out, a car flipped on its side by a blast was a
@@ -673,6 +693,10 @@ namespace RoadRage.UnityRemake
         }
         // ------------------------------------------------------------------------
 
+        internal void RestoreRival(Offence identity)
+        {
+            if(!IsWreck) Violation=identity;
+        }
         public bool IsViolator => Violation != Offence.None && !IsWreck;
         /// True once this violator has noticed the hunter on its tail and is running.
         /// Drives the run speed, harder weaving and the HUD quarry marker.
@@ -722,10 +746,14 @@ namespace RoadRage.UnityRemake
             if (!ActiveCars.Contains(this)) ActiveCars.Add(this);
             visualPlaced = false;
             PlaceOnRoad();
+            fleetRig=GetComponent<FleetSuspension>();
+            expressBus=fleetRig && fleetRig.Body && fleetRig.Body.TryGetComponent<CityCabin>(out var cabin) && cabin.Leaves!=null;
+            if(fleetRig && wreck) DentFleet(new Vector3(Mathf.Sign(wreckYaw)*HalfWidth*.5f,.66f,HalfLength),.59f);
         }
 
         private void UpdateOffenceBehaviour(float delta)
         {
+            if (avoidance.active && !IsWreck) return;
             // A queued driver edges around whatever blocked it - this outranks the
             // offence drift below, otherwise one wreck parks the whole highway.
             if (!IsWreck && overtakeDriftTarget != 0f)
@@ -954,6 +982,11 @@ namespace RoadRage.UnityRemake
             var closing = currentSpeedKph + other.currentSpeedKph;
             var side = Mathf.Sign(LaneOffset - other.LaneOffset);
             if (Mathf.Abs(side) < 0.01f) side = 1f;
+            if(fleetRig && other.fleetRig)
+            {
+                FleetPair(other,other.RoadDistance-RoadDistance,other.LaneOffset-LaneOffset,true);
+                return;
+            }
             HeadOnNext = other.HeadOnNext = true;
             Crash(side, closing * 0.5f);
             other.Crash(-side, closing * 0.5f);
@@ -1006,7 +1039,19 @@ namespace RoadRage.UnityRemake
 
             if (RoadDistance > PlayerDistance + FarAheadLimit)
             {
-                RoadDistance = PlayerDistance + Random.Range(SpawnAheadMin, SpawnAheadMax);
+                // Replenish passing traffic when the player slows down. Leave
+                // the inner lane clear behind the standard player spawn.
+                float spawn = PlayerDistance + Random.Range(SpawnAheadMin, SpawnAheadMax);
+                if (CityTraffic && Direction>0 && LaneFraction>.42f && !IsWreck && !IsEmergency)
+                {
+                    float behind=PlayerDistance-Random.Range(69f,124f);
+                    bool clear=behind>0;
+                    foreach(var neighbour in ActiveCars)
+                        if(neighbour && neighbour!=this && Mathf.Abs(neighbour.RoadDistance-behind)<28 &&
+                            Mathf.Abs(neighbour.LaneFraction-LaneFraction)<.24f) { clear=false; break; }
+                    if(clear) spawn=behind;
+                }
+                RoadDistance = spawn;
                 relocated = true;
             }
 
@@ -1019,7 +1064,7 @@ namespace RoadRage.UnityRemake
             // crashed cars vanish in front of the player.
             wreckAge = IsWreck ? wreckAge + Time.deltaTime : 0f;
             var outOfView = RoadDistance < PlayerDistance - 15f || RoadDistance > PlayerDistance + SpawnAheadMin;
-            if (!relocated && IsWreck && wreckAge > NarrowWreckClearSeconds && outOfView)
+            if (!relocated && !RecoveryAssigned && IsWreck && wreckAge > NarrowWreckClearSeconds && outOfView)
             {
                 RoadDistance = PlayerDistance + Random.Range(SpawnAheadMin, SpawnAheadMax);
                 wreckAge = 0f;
@@ -1033,6 +1078,9 @@ namespace RoadRage.UnityRemake
             // allegiance reroll flickered violator, fleeing and hit-and-run flags off
             // within a frame of being set.
             if (!relocated) return;
+            LampTrip++;
+            if(fleetRig) ResetFleetDamage();
+            yieldingSide=0f;
 
             // Teleported cars have no history: keeping the old following distance made a
             // recycled car brake for a gap it was no longer anywhere near.
@@ -1059,7 +1107,7 @@ namespace RoadRage.UnityRemake
             playerHitOnce = false;
             rolled = false;
             var damaged = GetComponent<CarCrashDamage>();
-            if (damaged != null) damaged.Repair();
+            if (!fleetRig && damaged != null) damaged.Repair();
             pressStartedAt = lastPressedAt = -1f;
             WreckYaw = 0f;
             wreckYawRate = 0f;
@@ -1090,6 +1138,7 @@ namespace RoadRage.UnityRemake
         {
             if (Ragdolled) return;
             Ragdolled = true;
+            if(fleetRig) DentFleet(new Vector3(HalfWidth*.8f,.5f,-HalfLength*.6f),.82f);
             IsWreck = true;
             ragdollRestTime = 0f;
             // Only the aftertouch blast hands traffic to physics, and that is the player.
@@ -1163,8 +1212,12 @@ namespace RoadRage.UnityRemake
             var rb = GetComponent<Rigidbody>();
             if (rb != null) rb.isKinematic = true;
 
+            if(Responding && !IsWreck) { DriveToScene(); return; }
             Recycle();
             UpdateChaseState();
+            float previousDrift=laneDrift;
+            float oldYield=yieldingSide;
+            yieldingSide=0f;
             UpdateOffenceBehaviour(Time.deltaTime);
             if (!IsWreck)
             {
@@ -1184,6 +1237,7 @@ namespace RoadRage.UnityRemake
                         continue;
                     }
                     if (other == this) continue;
+                    if (fleetRig && other.IsWreck) continue; // longer-range hazard planner
                     if (!other.IsWreck && Mathf.Sign(other.Direction) != Mathf.Sign(Direction))
                     {
                         // Oncoming cars are not followed - they close on each other and a
@@ -1228,7 +1282,7 @@ namespace RoadRage.UnityRemake
                 // A wrecked cruiser is a wall like a wrecked car.
                 foreach (var cop in PoliceVehicleController.OnRoad)
                 {
-                    if (cop == null || !cop.IsWrecked) continue;
+                    if (fleetRig || cop == null || !cop.IsWrecked) continue;
                     var laneSpacing = Mathf.Max(1.2f, RoadPath.HalfWidthAt(RoadDistance) * 0.5f);
                     var lateralFootprint = Mathf.Min(LateralExtent + cop.ContactHalfWidth, laneSpacing * 1.4f);
                     if (Mathf.Abs(cop.ContactLateral - LaneOffset) > lateralFootprint) continue;
@@ -1298,9 +1352,33 @@ namespace RoadRage.UnityRemake
                         ? Mathf.Min(desiredSpeed, runSpeed)
                         : Mathf.Max(desiredSpeed, runSpeed);
                 }
+                if(RoadRageBootstrap.OnUS550 && !IsFleeing && !IsEmergency)
+                {
+                    // Look two bends ahead. Limit lateral acceleration for heavier traffic.
+                    var near=RoadPath.Forward(RoadDistance);
+                    var mid=RoadPath.Forward(RoadDistance+Direction*34);
+                    var far=RoadPath.Forward(RoadDistance+Direction*68);
+                    float turn=Mathf.Max(Vector3.Angle(near,mid),Vector3.Angle(mid,far));
+                    float curveSpeed=3.6f*Mathf.Sqrt((IsHeavy?2.05f:2.85f)*34/Mathf.Max(.03f,turn*Mathf.Deg2Rad));
+                    desiredSpeed=Mathf.Min(desiredSpeed,Mathf.Clamp(curveSpeed,35,IsHeavy?67:79));
+                }
                 desiredSpeed = ForWorkingVehicles(desiredSpeed);
-                currentSpeedKph = Mathf.MoveTowards(currentSpeedKph, desiredSpeed, acceleration * Time.deltaTime);
-                var step = ClampToStopLine(RoadDistance, Direction * currentSpeedKph / 3.6f * Time.deltaTime);
+                float brakeRate=55f;
+                if(fleetRig && !IsWreck) PlanAvoidance(ref desiredSpeed,ref brakeRate,Time.deltaTime);
+                if(fleetRig && fleetRig.Resistance>0)
+                    desiredSpeed*=1f-fleetRig.Resistance;
+                BrakeApplied=desiredSpeed<currentSpeedKph-.25f || desiredSpeed<1f;
+                currentSpeedKph = fleetRig ? fleetRig.Power.Step(currentSpeedKph,desiredSpeed,Time.deltaTime,brakeRate)
+                    : Mathf.MoveTowards(currentSpeedKph, desiredSpeed, acceleration * Time.deltaTime);
+                float travel=Direction * currentSpeedKph / 3.6f * Time.deltaTime;
+                var step = ClampToStopLine(RoadDistance, travel);
+                BrakeApplied |= Mathf.Abs(step)+.0001f<Mathf.Abs(travel);
+                float steer=(laneDrift-previousDrift)/Mathf.Max(.001f,Time.deltaTime);
+                if(overtakeDriftTarget!=0 && Mathf.Abs(overtakeDriftTarget-laneDrift)>.3f)
+                    steer=overtakeDriftTarget-laneDrift;
+                if(yieldingSide!=0) steer=yieldingSide;
+                else if(oldYield!=0 && Mathf.Abs(separation)>.35f) steer=-oldYield;
+                LampSteering=(avoidance.active?avoidance.indicator:steer)*Direction;
                 RoadDistance = RoadPath.Wrap(RoadDistance + step);
             }
             else
@@ -1309,9 +1387,13 @@ namespace RoadRage.UnityRemake
                 // with the speed, so each crash ends at its own angle rather than
                 // turning to a set one; the body rocks back level after the jolt.
                 var dt = Time.deltaTime;
-                currentSpeedKph = Mathf.MoveTowards(currentSpeedKph, 0f, 26f * dt);
-                laneDrift = Mathf.MoveTowards(laneDrift, wreckSlideTarget,
-                    Knocked ? KnockSlideSpeed * dt : Shoved ? ShoveSlideSpeed * dt : Mathf.Lerp(2f, 8f, Mathf.Clamp01(currentSpeedKph / 60f)) * dt);
+                if(fleetRig && !Shoved && !HasDetonated) StepFleetSlide(dt);
+                else
+                {
+                    currentSpeedKph = Mathf.MoveTowards(currentSpeedKph, 0f, 26f * dt);
+                    laneDrift = Mathf.MoveTowards(laneDrift, wreckSlideTarget,
+                        Knocked ? KnockSlideSpeed * dt : Shoved ? ShoveSlideSpeed * dt : Mathf.Lerp(2f, 8f, Mathf.Clamp01(currentSpeedKph / 60f)) * dt);
+                }
                 if (Shoved && HalfLength > 3.5f) WreckYaw = Mathf.MoveTowards(WreckYaw, 0f, ShoveTurnSpeed * dt);
                 wreckYawRate = Mathf.MoveTowards(wreckYawRate, 0f, 150f * dt);
                 if (currentSpeedKph < 8f) wreckYawRate = Mathf.MoveTowards(wreckYawRate, 0f, 400f * dt);
@@ -1335,7 +1417,8 @@ namespace RoadRage.UnityRemake
             // pushed clear of where they used to be and left sitting inside where they
             // now are. All the movement finishes first; LateUpdate then separates
             // everything once, against final positions.
-            separation = Mathf.MoveTowards(separation, 0f, SeparationRelax * Time.deltaTime);
+            float pull=fleetRig && !IsWreck ? fleetRig.Pull*Direction*Mathf.Clamp01(currentSpeedKph/25f) : 0;
+            separation = Mathf.MoveTowards(separation, pull, SeparationRelax * Time.deltaTime);
             TickAirtime(Time.deltaTime);
         }
 
@@ -1388,6 +1471,7 @@ namespace RoadRage.UnityRemake
         private const float YieldBehindMetres = 90f;
         private const float YieldSpeedShare = 0.6f;
         private const float YieldMetresPerSecond = 7f;
+        private bool expressBus;
         private int lastBusStop = -1;
         private float busStoppedUntil;
 
@@ -1395,7 +1479,7 @@ namespace RoadRage.UnityRemake
         /// up behind it slows and pulls over to its own edge of the road.
         private float ForWorkingVehicles(float desiredSpeed)
         {
-            if (Role == VehicleRole.Bus && RoadPath.Route != null)
+            if (Role == VehicleRole.Bus && RoadPath.Route != null && !expressBus)
             {
                 var fold = RoadPath.Route.Fold(RoadDistance);
                 var places = RoadPath.Route.Places;
@@ -1414,7 +1498,9 @@ namespace RoadRage.UnityRemake
                 if (other == null || !other.OnCall || other.IsWreck || other.Direction != Direction) continue;
                 var behind = RoadPath.ForwardGap(other.RoadDistance, RoadDistance, Direction);
                 if (behind <= 0f || behind > YieldBehindMetres) continue;
-                separation = Mathf.Clamp(separation + (LaneOffset >= 0f ? 1f : -1f) * YieldMetresPerSecond * Time.deltaTime,
+                if(other.Responding && (other.AtScene || Mathf.Abs(other.LaneOffset-LaneOffset)>4)) continue;
+                yieldingSide=other.Responding ? -Mathf.Sign(other.LaneOffset) : LaneOffset>=0f?1f:-1f;
+                separation = Mathf.Clamp(separation + yieldingSide * YieldMetresPerSecond * Time.deltaTime,
                     -MaxSeparation, MaxSeparation);
                 return desiredSpeed * YieldSpeedShare;
             }
@@ -1438,6 +1524,7 @@ namespace RoadRage.UnityRemake
                 {
                     var second = ActiveCars[b];
                     if (second == null) continue;
+                    if(first.fleetRig && second.fleetRig) continue; // handled before separation
 
                     var deltaDist = second.RoadDistance - first.RoadDistance;
                     if (Mathf.Abs(deltaDist) > first.LongitudinalExtent + second.LongitudinalExtent) continue;
@@ -1566,7 +1653,7 @@ namespace RoadRage.UnityRemake
             // at a standstill cannot turn its body, and those small pushes swung it up
             // to 22 degrees back and forth.
             var target = IsWreck ? 0f
-                : Mathf.Clamp(Mathf.Atan2(visualLateralSpeed, forward) * Mathf.Rad2Deg * Direction, -22f, 22f) *
+                : Mathf.Clamp(Mathf.Atan2(backing ? -visualLateralSpeed : visualLateralSpeed, forward) * Mathf.Rad2Deg * Direction, -22f, 22f) *
                   Mathf.Clamp01(currentSpeedKph / 20f);
             steerYaw = Mathf.Lerp(steerYaw, target, Mathf.Clamp01(delta * 8f));
             transform.rotation = facing * Quaternion.Euler(0f, WreckYaw + steerYaw, wreckRoll);
@@ -1582,6 +1669,11 @@ namespace RoadRage.UnityRemake
         public void Crash(float lateralPush, float impactSpeedKph = 0f)
         {
             if (IsWreck) return;
+            if(fleetRig)
+            {
+                CrashFleet(lateralPush,impactSpeedKph);
+                return;
+            }
             if (IsHeavy)
             {
                 TakeHitAsRig(lateralPush);
@@ -1811,6 +1903,11 @@ namespace RoadRage.UnityRemake
 
                 // Anti-penetration is handled by the shared vehicle pass; only the
                 // gameplay consequences of the contact are decided here.
+                if(traffic.fleetRig)
+                {
+                    traffic.FleetPlayerContact(driver,longitudinal,lateral);
+                    continue;
+                }
                 if (longitudinal > 0f && !traffic.IsWreck && !traffic.IsHeavy)
                 {
                     // Momentum transfer: the car you rear-end is carried along rather

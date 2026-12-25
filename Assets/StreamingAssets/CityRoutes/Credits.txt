@@ -1,0 +1,14 @@
+Road Rage    /    Detroit, Camden, St. Louis, Baltimore, South Chicago and Philadelphia
+
+Road geometry © OpenStreetMap contributors, licensed under ODbL 1.0.
+https://www.openstreetmap.org/copyright
+Surrounding building outlines adapted from OpenFreeMap / OpenMapTiles, © OpenStreetMap contributors.
+https://openfreemap.org/  https://openmaptiles.org/
+The .lots databases are available under ODbL 1.0. Heights include estimates.
+Driving routes provided by OSRM, https://project-osrm.org/
+Elevation from AWS Terrain Tiles (Terrarium), Tilezen and USGS.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+The corridors follow an adapted road profile. Streetfronts, side streets, signs, rival crews,
+incidents and enforcement are fictional. These scenes do not depict actual crimes,
+residents, businesses or reported crime rates.

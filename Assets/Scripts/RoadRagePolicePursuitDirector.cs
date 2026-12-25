@@ -158,12 +158,13 @@ namespace RoadRage.UnityRemake
                 }
 
                 // 3. Spawn Tactical Roadblocks (Heat Level 4+)
-                if (HeatLevel >= 4)
+                bool street=RoadRageBootstrap.OnCityRun;
+                if (HeatLevel >= (street?2:4))
                 {
                     roadblockTimer += Time.deltaTime;
                     // Every 14 s stacked roadblocks up the road faster than the player
                     // cleared them - the road knotted into barricades and wrecks.
-                    if (roadblockTimer >= 28f && activeRoadblocks.Count == 0)
+                    if (roadblockTimer >= (street?14f:28f) && activeRoadblocks.Count == 0)
                     {
                         roadblockTimer = 0f;
                         SpawnRoadblock();
@@ -308,6 +309,7 @@ namespace RoadRage.UnityRemake
             var cop = copObj.AddComponent<PoliceVehicleController>();
             cop.Initialize(playerController, HeatLevel, spawnDist, spawnLane, slot);
             activePolice.Add(cop);
+            if(RoadRageBootstrap.OnCityRun) Debug.Log($"RR_CITY_PATROL heat={HeatLevel} units={activePolice.Count}");
             unitsDispatched++;
         }
 
@@ -418,7 +420,21 @@ namespace RoadRage.UnityRemake
                 var lane = i * (halfWidth * 0.45f);
                 var prefab = Resources.Load<GameObject>("Vehicles/SK_Veh_Preset_Sedan_01");
                 GameObject barObj;
-                if (prefab != null)
+                var game=RoadRageBootstrap.Instance;
+                if(game && (game.FleetZone>=0 || RoadRageBootstrap.OnCityRun))
+                {
+                    barObj=new GameObject("Local barricade");
+                    barObj.transform.SetParent(root.transform,false);
+                    barObj.transform.localPosition=Vector3.right*lane;
+                    barObj.transform.localRotation=Quaternion.Euler(0,i>0?165:195,0);
+                    if(game.FitPolice(barObj.transform,out var local,true))
+                    {
+                        var box=barObj.AddComponent<BoxCollider>();
+                        box.center=local.center-Vector3.up*.4f;
+                        box.size=local.size;
+                    }
+                }
+                else if (prefab != null)
                 {
                     barObj = Instantiate(prefab, root.transform);
                     barObj.transform.localPosition = new Vector3(lane, 0.45f, 0f);
@@ -445,6 +461,7 @@ namespace RoadRage.UnityRemake
             }
 
             activeRoadblocks.Add(root);
+            if(RoadRageBootstrap.OnCityRun) Debug.Log($"RR_CITY_BLOCK heat={HeatLevel} station={targetDist:F0}");
             GameState.Show("POLICE ROADBLOCK AHEAD! FIND THE GAP!");
         }
 
@@ -464,6 +481,7 @@ namespace RoadRage.UnityRemake
         public void ResetPursuit()
         {
             HeatLevel = 0;
+            roadblockTimer = 0f;
             HeatProgress = 0f;
             foreach (var cop in activePolice)
             {
@@ -484,6 +502,7 @@ namespace RoadRage.UnityRemake
     /// </summary>
     public sealed class PoliceVehicleController : MonoBehaviour, IRoadVehicle
     {
+        internal bool RecoveryAssigned;
         public float RoadDistance { get; internal set; }
         public float LateralOffset { get; internal set; }
         public float SpeedKph { get; internal set; } = 95f;
@@ -666,7 +685,7 @@ namespace RoadRage.UnityRemake
         /// On a real European road the cruisers carry that country's markings
         /// (PolizeiLivery.Sheet) and blue lights only, no red. Other biomes keep the
         /// American black-and-red.
-        private static bool European => RoadPath.Route != null;
+        private static bool European => RoadPath.Route != null && !RoadRageBootstrap.OnCityRun && !RoadRageBootstrap.OnUS550;
 
         private static readonly Color PoliceBlueA = new(0.10f, 0.45f, 1f);
         private static readonly Color PoliceBlueB = new(0.25f, 0.55f, 1f);
@@ -686,6 +705,14 @@ namespace RoadRage.UnityRemake
 
         private void BuildPoliceMesh()
         {
+            var game=RoadRageBootstrap.Instance;
+            if(game && game.FitPolice(transform,out var local))
+            {
+                roofHeight=local.max.y-RideHeight+.03f;
+                hullHalfLength=local.extents.z;
+                hullHalfWidth=local.extents.x;
+                return;
+            }
             if (BuildPackCruiser()) return;
             var modelName = unitHeatLevel >= 4 ? "SK_Veh_Preset_Muscle_01" : "SK_Veh_Preset_Sedan_01";
             var prefab = Resources.Load<GameObject>($"Vehicles/{modelName}");
@@ -1160,7 +1187,7 @@ namespace RoadRage.UnityRemake
                 // The wreck stays where it came to rest until it is out of sight behind
                 // the player, instead of vanishing in front of them.
                 var behind = targetPlayer != null ? targetPlayer.RoadDistance - RoadDistance : 0f;
-                if (wreckAge > 3f && (behind > 60f || wreckAge > 40f)) Destroy(gameObject);
+                if (wreckAge > 3f && (behind > 60f || wreckAge > 40f && !RecoveryAssigned)) Destroy(gameObject);
                 return;
             }
 
@@ -1466,7 +1493,7 @@ namespace RoadRage.UnityRemake
         /// Half-width of the body at the band, measured from the mesh where it is
         /// readable - the bounds include the wing mirrors, which would leave the band
         /// floating off the doors. Falls back to just inside the bounds.
-        private static float SideAt(Transform car, GameObject model, float y, float z0, float z1, Bounds b)
+        internal static float SideAt(Transform car, GameObject model, float y, float z0, float z1, Bounds b)
         {
             var best = 0f;
             foreach (var r in model.GetComponentsInChildren<Renderer>())

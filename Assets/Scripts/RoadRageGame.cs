@@ -1306,6 +1306,7 @@ namespace RoadRage.UnityRemake
 
         public static void ResetRun()
         {
+            RoadFragment.ClearRoad();
             Score = 0;
             Combo = 0;
             ComboTimer = 0f;

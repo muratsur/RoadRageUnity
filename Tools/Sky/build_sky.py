@@ -35,6 +35,20 @@ WIDTH = int(os.environ.get("RR_WIDTH", "4096"))
 HEIGHT = WIDTH // 4
 
 PRESETS = {
+    "canyon": dict(
+        seed=117, altitude=3300., scale=6100., billow_scale=1340.,
+        coverage=.22, thickness=1.42, sun_azimuth=72., sun_elevation=46.,
+        sky_zenith=(.13,.29,.49), sky_horizon=(.74,.76,.78),
+        cloud_lit=(.96,.92,.86), cloud_base=(.61,.65,.7),
+        haze=(.81,.72,.63), haze_distance=49000.,
+        sun_glow=(1.,.89,.68), sun_glow_strength=.24),
+    "alpine": dict(
+        seed=241, altitude=1860., scale=7400., billow_scale=1140.,
+        coverage=.57, thickness=2.07, sun_azimuth=318., sun_elevation=21.,
+        sky_zenith=(.15,.33,.55), sky_horizon=(.67,.78,.88),
+        cloud_lit=(.96,.97,.98), cloud_base=(.43,.49,.58),
+        haze=(.74,.81,.88), haze_distance=34500.,
+        sun_glow=(1.,.96,.9), sun_glow_strength=.18),
     # A low stratocumulus deck: almost total cover, lumpy grey base, a few thin patches
     # where brighter sky shows through, sun hidden but lifting one side of the sky.
     "overcast": dict(

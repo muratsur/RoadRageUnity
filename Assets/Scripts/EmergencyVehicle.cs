@@ -2,8 +2,7 @@ using UnityEngine;
 
 namespace RoadRage.UnityRemake
 {
-    /// Blue lights and the German two-tone horn on an ambulance or fire engine, until it is
-    /// wrecked.
+    /// On-call warning lights and spatial sirens.
     public sealed class EmergencyVehicle : MonoBehaviour
     {
         private const float FlashesPerSecond = 3f;
@@ -11,16 +10,18 @@ namespace RoadRage.UnityRemake
         private const float ToneSeconds = 0.7f;
         private const float LowTone = 440f;
         private const float HighTone = 585f;
-        private static AudioClip horn;
+        private static AudioClip horn,wail,yelp;
+        private bool northAmerican,engine;
 
         private TrafficCarController car;
         private Renderer[] beacons;
         private Light glow;
         private AudioSource siren;
 
-        public void Bind(TrafficCarController controller, Renderer[] lights)
+        public void Bind(TrafficCarController controller, Renderer[] lights,bool american=false,bool fire=false)
         {
             car = controller;
+            northAmerican=american; engine=fire;
             beacons = lights;
             var holder = new GameObject("Emergency Glow");
             holder.transform.SetParent(transform, false);
@@ -32,7 +33,9 @@ namespace RoadRage.UnityRemake
             glow.intensity = 6f;
             glow.shadows = LightShadows.None;
             siren = gameObject.AddComponent<AudioSource>();
-            siren.clip = horn != null ? horn : horn = MakeHorn();
+            if(american && fire) siren.clip=wail!=null?wail:wail=MakeSweep(false);
+            else if(american) siren.clip=yelp!=null?yelp:yelp=MakeSweep(true);
+            else siren.clip = horn != null ? horn : horn = MakeHorn();
             siren.loop = true;
             siren.spatialBlend = 1f;
             siren.rolloffMode = AudioRolloffMode.Linear;
@@ -48,9 +51,27 @@ namespace RoadRage.UnityRemake
             var phase = Mathf.Repeat(Time.time * FlashesPerSecond, 1f) < 0.5f;
             for (var i = 0; i < beacons.Length; i++)
                 if (beacons[i] != null) beacons[i].enabled = on && (i % 2 == 0) == phase;
-            glow.enabled = on && phase;
-            if (!on && siren.isPlaying) siren.Stop();
-            else if (on && !siren.isPlaying) siren.Play();
+            glow.enabled = on && (northAmerican || phase);
+            if(northAmerican) glow.color=phase || engine ? Color.red : new Color(.2f,.35f,1);
+            bool audible=on && !car.AtScene;
+            if (!audible && siren.isPlaying) siren.Stop();
+            else if (audible && !siren.isPlaying) siren.Play();
+        }
+
+        private static AudioClip MakeSweep(bool rapid)
+        {
+            int count=rapid?SampleRate/2:SampleRate*3;
+            var data=new float[count];
+            double angle=0;
+            for(int i=0;i<count;i++)
+            {
+                double f=930-360*System.Math.Cos(2*System.Math.PI*i/count);
+                angle+=2*System.Math.PI*f/SampleRate;
+                data[i]=(float)(.45*System.Math.Sin(angle)+.18*System.Math.Sin(2*angle));
+            }
+            var clip=AudioClip.Create(rapid?"Response yelp":"Engine wail",count,1,SampleRate,false);
+            clip.SetData(data,0);
+            return clip;
         }
 
         private static AudioClip MakeHorn()
