@@ -671,7 +671,7 @@ namespace RoadRage.UnityRemake
             }
 
             GUI.Label(new Rect(28f, 22f, 520f, 44f), "ROAD RAGE", titleStyle);
-            if (w.BiomeName == "MANHATTAN")
+            if (w.BiomeName == "MANHATTAN" || RoadRageBootstrap.OnUS550 || RoadRageBootstrap.OnCityRun)
                 GUI.Label(new Rect(22f, Screen.height-29f, 400f, 24f), "© OpenStreetMap contributors · openstreetmap.org/copyright");
             GUI.Label(new Rect(30f, 62f, 620f, 32f),
                 $"{w.BiomeNameAt(c.RoadDistance)}  |  {w.ConditionsLabel}  |  {c.SpeedKph:0} km/h  |  {c.DistanceKm:0.00} km",

@@ -729,6 +729,11 @@ namespace RoadRage.UnityRemake
         }
 
         private static readonly List<FallenLog> Spilled = new();
+        internal static void ClearSpill(float station,float reach)
+        {
+            for(int i=Spilled.Count-1;i>=0;i--)
+                if(Mathf.Abs(Spilled[i].distance-station)<=reach) Destroy(Spilled[i].gameObject);
+        }
         /// Still coming off the load, where the logs start out touching.
         private const float LeavingLoadSeconds = 0.4f;
         /// Degrees a second: quick, so crossed logs are not seen through each other for long.

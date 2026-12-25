@@ -5,7 +5,7 @@ namespace RoadRage.UnityRemake
 {
     /// What a crash leaves on a car: the body crushed in where it was hit, panels broken off
     /// onto the road, and smoke, with fire after the hardest hits. Lasts until Repair.
-    public sealed class CarCrashDamage : MonoBehaviour
+    public sealed partial class CarCrashDamage : MonoBehaviour
     {
         private const int MaxPieces = 8;
         private const float PieceReach = 0.45f;
@@ -40,6 +40,7 @@ namespace RoadRage.UnityRemake
         /// A new run or a revived wreck starts whole.
         public void Repair()
         {
+            ResetStructure();
             foreach (var (filter, original) in crushed)
             {
                 if (filter == null) continue;
@@ -110,6 +111,8 @@ namespace RoadRage.UnityRemake
                 {
                     var a = toWorld.MultiplyPoint3x4(vertices[triangles[t]]);
                     if (Vector3.Distance(a, seed) > size) continue;
+                    if (Vector3.Distance(toWorld.MultiplyPoint3x4(vertices[triangles[t+1]]),seed)>size ||
+                        Vector3.Distance(toWorld.MultiplyPoint3x4(vertices[triangles[t+2]]),seed)>size) continue;
                     var v = pieceVertices.Count;
                     for (var c = 0; c < 3; c++)
                     {
@@ -136,6 +139,11 @@ namespace RoadRage.UnityRemake
                 part.transform.position = seed;
                 part.AddComponent<CrashDebris>().Launch(pieceMesh);
             }
+        }
+
+        internal void EngineFire(float halfLength)
+        {
+            if(smoke.Count==0) AddSmoke(transform.TransformPoint(0,.82f,halfLength*.74f),1);
         }
 
         private void AddSmoke(Vector3 at, float severity)

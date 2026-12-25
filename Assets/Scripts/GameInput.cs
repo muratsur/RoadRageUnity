@@ -12,21 +12,6 @@ namespace RoadRage.UnityRemake
         /// under the pointer instead of launching the run.
         public static bool PadPointerActive;
 
-        public static int StreetTurn()
-        {
-            if (PadPointerActive || Time.timeScale<=0) return 0;
-#if ENABLE_INPUT_SYSTEM
-            var kb=UnityEngine.InputSystem.Keyboard.current;
-            var pad=UnityEngine.InputSystem.Gamepad.current;
-            if (kb?.qKey.wasPressedThisFrame==true || pad?.leftShoulder.wasPressedThisFrame==true) return -1;
-            if (kb?.eKey.wasPressedThisFrame==true || pad?.rightShoulder.wasPressedThisFrame==true) return 1;
-#elif ENABLE_LEGACY_INPUT_MANAGER
-            if (Input.GetKeyDown(KeyCode.Q)) return -1;
-            if (Input.GetKeyDown(KeyCode.E)) return 1;
-#endif
-            return 0;
-        }
-
         public static bool GetEscapePressed()
         {
             try

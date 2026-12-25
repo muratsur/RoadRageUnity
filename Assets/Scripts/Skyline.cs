@@ -41,10 +41,9 @@ namespace RoadRage.UnityRemake
         public static Skyline Build(Transform parent, string resourcePath, RoadRoute route, float clearFog, Color land, float treeline,
             bool stepped = false)
         {
-            var asset = Resources.Load<TextAsset>(resourcePath);
+            var bytes = RoadRoute.RouteBytes(resourcePath);
             var source = Resources.Load<Material>("Biomes/Mountains/M_skyline");
-            if (asset == null || source == null || route == null) return null;
-            var bytes = asset.bytes;
+            if (bytes == null || source == null || route == null) return null;
             if (bytes.Length < 20 || bytes[0] != 'R' || bytes[1] != 'R' || bytes[2] != 'S' || bytes[3] != 'K') return null;
             var rows = System.BitConverter.ToInt32(bytes, 4);
             var step = System.BitConverter.ToSingle(bytes, 8);
@@ -107,11 +106,119 @@ namespace RoadRage.UnityRemake
             return sky;
         }
 
+        // US 550 retains multiple samples down each mountainside. Radial compression
+        // keeps the DEM inside the game's far plane while preserving elevation angles.
+        private byte[] relief;
+        private float previousStation=float.NegativeInfinity;
+        private Vector3[] bearings;
+        private Color[] palette;
+        private float[] depth,haze;
+
+        public static void BuildSanJuan(Transform parent,RoadRoute path,float fog)
+        {
+            var data=RoadRoute.RouteBytes("Colorado/us550_skyline");
+            var source=Resources.Load<Material>("Biomes/Mountains/M_skyline");
+            if(data==null || !source || path==null || data.Length<20 ||
+               System.BitConverter.ToInt32(data,0)!=0x35354f43) return;
+            int rows=System.BitConverter.ToInt32(data,4);
+            int rays=System.BitConverter.ToInt32(data,12);
+            int rings=System.BitConverter.ToInt32(data,16);
+            if(rows<2 || rings<2 || rays<8 || data.Length!=20L+4L*rays*rings*rows) return;
+            var obj=new GameObject("San Juan relief");
+            obj.transform.SetParent(parent,false);
+            var sky=obj.AddComponent<Skyline>();
+            sky.relief=data;
+            sky.rows=rows;
+            sky.route=path;
+            sky.clearFog=fog;
+            sky.step=System.BitConverter.ToSingle(data,8);
+            sky.bands=rings;
+            sky.azimuths=rays;
+            sky.bearings=new Vector3[rays];
+            sky.depth=new float[rings];
+            sky.haze=new float[rings];
+            sky.palette=new Color[256];
+            for(int i=0;i<256;i++)
+            {
+                float h=1800+i*11;
+                Color tint=Color.Lerp(new Color(.16f,.245f,.22f),new Color(.51f,.47f,.45f),Mathf.InverseLerp(2970,3660,h));
+                tint=Color.Lerp(tint,new Color(.89f,.92f,.96f),Mathf.InverseLerp(3820,4190,h));
+                sky.palette[i]=QualitySettings.activeColorSpace==ColorSpace.Linear?tint.linear:tint;
+            }
+            for(int j=0;j<rings;j++)
+            {
+                float k=j/(float)(rings-1);
+                sky.depth[j]=1080+240*k;
+                sky.haze[j]=Mathf.Lerp(.18f,.88f,k*k);
+            }
+            int stride=rings+1;
+            sky.vertices=new Vector3[rays*stride];
+            sky.colours=new Color[sky.vertices.Length];
+            var faces=new int[rays*rings*6];
+            int t=0;
+            for(int a=0;a<rays;a++)
+            {
+                sky.bearings[a]=Quaternion.Euler(0,360f*a/rays,0)*Vector3.forward;
+                for(int j=0;j<rings;j++)
+                {
+                    int l=a*stride+j,r=(a+1)%rays*stride+j;
+                    faces[t++]=l;faces[t++]=r;faces[t++]=l+1;
+                    faces[t++]=r;faces[t++]=r+1;faces[t++]=l+1;
+                }
+            }
+            sky.mesh=new Mesh{name="US 550 distant terrain"};
+            sky.mesh.MarkDynamic();
+            sky.mesh.vertices=sky.vertices;
+            sky.mesh.triangles=faces;
+            obj.AddComponent<MeshFilter>().sharedMesh=sky.mesh;
+            var renderer=obj.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial=sky.material=new Material(source);
+            renderer.shadowCastingMode=ShadowCastingMode.Off;
+            renderer.receiveShadows=false;
+        }
+
+        private void UpdateSanJuan(float d)
+        {
+            var forward=RoadPath.Forward(d);
+            transform.localRotation=Quaternion.Euler(0,Mathf.Atan2(forward.x,forward.z)*Mathf.Rad2Deg,0);
+            transform.localPosition=Vector3.up*(RoadPath.CenterY(d)+Eye);
+            material.SetFloat(HazeBoost,Mathf.Clamp(RenderSettings.fogDensity/clearFog,1,6));
+            if(Mathf.Abs(d-previousStation)<2) return;
+            previousStation=d;
+            bool back=Mathf.Repeat(d,2*route.Length)>route.Length;
+            float row=Mathf.Clamp(route.Fold(d)/step,0,rows-1.001f);
+            int i=(int)row,offset=bands*azimuths*4;
+            float blend=row-i;
+            for(int a=0;a<azimuths;a++)
+            {
+                int ray=back?(azimuths*3/2-a)%azimuths:a;
+                int start=20+i*offset+ray*bands*4;
+                int first=a*(bands+1);
+                for(int b=0;b<bands;b++)
+                {
+                    int k=start+b*4,m=k+offset;
+                    float angle=Mathf.Lerp(System.BitConverter.ToInt16(relief,k),System.BitConverter.ToInt16(relief,m),blend)/19000f;
+                    int v=first+1+b;
+                    vertices[v]=(bearings[a]*Mathf.Cos(angle)+Vector3.up*Mathf.Sin(angle))*depth[b];
+                    float shade=.45f+Mathf.Lerp(relief[k+2],relief[m+2],blend)*.0036f;
+                    Color c=Color.Lerp(palette[relief[k+3]],palette[relief[m+3]],blend)*shade;
+                    c.a=haze[b];
+                    colours[v]=c;
+                }
+                vertices[first]=bearings[a]*980-Vector3.up*480;
+                colours[first]=colours[first+1];
+            }
+            mesh.vertices=vertices;
+            mesh.colors=colours;
+            mesh.bounds=new Bounds(Vector3.zero,Vector3.one*3000);
+        }
+
         private void LateUpdate()
         {
             var camera = Camera.main;
             if (camera == null) return;
             var d = camera.transform.position.z;
+            if(relief!=null){UpdateSanJuan(d);return;}
             // There and back: the return pass mirrors the outward one along the road (the
             // same side stays the same side), so ahead and behind swap.
             var back = Mathf.Repeat(d, 2f * route.Length) > route.Length;

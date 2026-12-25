@@ -132,6 +132,11 @@ namespace RoadRage.UnityRemake
             var traffic = victim.GetComponent<TrafficCarController>();
             if (traffic != null)
             {
+                // A high-speed takedown on these routes starts a pursuit. A clean
+                // overtake wins the challenge without raising the player's heat.
+                if(RoadRageBootstrap.OnCityRun && !traffic.IsWreck && playerSpeedKph>=60 &&
+                   RoadRagePolicePursuitDirector.Instance)
+                    RoadRagePolicePursuitDirector.Instance.AddHeat(1f);
                 traffic.Crash(impactNormal.x, playerSpeedKph);
             }
             var cop = victim.GetComponent<PoliceVehicleController>();

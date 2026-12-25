@@ -1,0 +1,10 @@
+The textured characters and seated, walking, running, idle, waving, document handling and crouching motions are adapted from Microsoft Rocketbox.
+https://github.com/microsoft/Microsoft-Rocketbox
+See Rocketbox.txt for the MIT license.
+
+Basketball motion targets use Carnegie Mellon University clips 06_15 and 102_27.
+Rescue gestures use CMU 13_27 (traffic direction), 62_21 (coiling rope),
+62_19 (opening a box), and 62_02 (tightening a bolt), retargeted for the crew.
+The data used in this project was obtained from mocap.cs.cmu.edu.
+The database was created with funding from NSF EIA-0196217.
+BVH conversion by Bruce Hahn (cgspeed), via https://github.com/Shriinivas/cmubvh

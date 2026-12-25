@@ -178,6 +178,80 @@ namespace RoadRage.UnityRemake
             }
         }
 
+        // Mix adjoining walk-ups, setback apartment houses and curtain-wall
+        // offices with the prefab catalogue, all inside a single 32 m plot.
+        private void RiverFrontRow(VillageMesh mesh,float d,float setback,int seed)
+        {
+            var along=RoadPath.Forward(d);
+            var front=-RoadPath.Right(d);
+            var up=Vector3.up;
+            var street=RoadPath.Point(d,setback,StreetMap.District(d)?FrontageGrade(d)+.12f:-.64f);
+            bool split=seed%5==0;
+            float joint=(seed>>5)%6-3;
+            for(int unit=0;unit<(split?2:1);unit++)
+            {
+                int h=BlockHash(seed,93+unit);
+                bool office=!split && seed%5==2;
+                var set=office ? parkGlass : parkStone;
+                var wall=set[((h>>7)+unit)%set.Count];
+                float left=unit==0 ? -14.65f : joint+.12f;
+                float right=split && unit==0 ? joint-.12f : 14.65f;
+                float width=right-left, depth=15+(h>>4)%6;
+                float recess=office?2.7f:.25f+(h%5)*.45f;
+                var basePoint=street+along*((left+right)*.5f)-front*recess;
+                Vector3 P(float x,float y,float z)=>basePoint+along*x+front*z+up*y;
+                float half=width*.5f;
+                int floors=split ? 4+(h>>6)%4 : office ? 10+(h>>6)%13 : 8+(h>>6)%7;
+                float pitch=office?3.85f:3.22f;
+                float crown=4.1f+floors*pitch;
+                float step=split ? crown : crown-pitch*(2+h%3);
+                var trim=office ? "CS Brushed Steel" : h%2==0 ? "Bridge Stone" : "NY Cornice";
+                void Volume(float y,float top,float cut)
+                {
+                    var ring=new[]{P(-half+cut,y,-cut),P(half-cut,y,-cut),
+                        P(half-cut,y,-depth+cut),P(-half+cut,y,-depth+cut)};
+                    mesh.Building(wall.Material,"NY Roof",ring,top-y,1,h%79,wall.Grid,wall.Bay,pitch);
+                    mesh.Box(trim,P(0,top-.36f,-depth*.5f),along*(half-cut+.24f),front*(depth*.5f-cut+.24f),.43f);
+                }
+                mesh.Box("Bridge Stone",P(0,-1.7f,-depth*.5f),along*half,front*(depth*.5f),5.8f);
+                mesh.Box("NY Sidewalk",P(0,-.46f,(recess+2)*.5f),along*half,front*((recess+2)*.5f),.47f);
+                Volume(4.1f,step,0);
+                if(step<crown) Volume(step,crown,office ? 2.5f : 1.65f);
+                int doors=split || office ? 1 : 2;
+                for(int j=0;j<doors;j++)
+                {
+                    int k=BlockHash(h,13+j);
+                    var kind=office ? Business.Office : (Business)(k%8);
+                    Store(mesh,P(width*((j+.5f)/doors-.5f),.02f,0),along,front,width/doors-.36f,4.05f,1.05f,kind,k%3);
+                }
+                mesh.Box(trim,P(0,4.02f,.12f),along*(half+.12f),front*.55f,.32f);
+                if(!RichDetailBudget) continue;
+                if(office)
+                {
+                    mesh.Box("CS Black Iron",P(0,3.8f,2.1f),along*5,front*2.1f,.24f);
+                    for(int s=-1;s<=1;s+=2)
+                        mesh.Beam(trim,P(s*4,3.94f,4),P(s*4,6,.05f),.06f);
+                    for(float x=-half+.2f;x<half;x+=4.8f)
+                        mesh.Box(trim,P(x,4.3f,0),along*.095f,front*.2f,step-4.7f);
+                }
+                else if(split) BuildFacadeIronwork(mesh,basePoint,along,front,half,crown,h);
+                else
+                {
+                    for(int s=-1;s<=1;s+=2)
+                    for(float y=5;y<step-2;y+=pitch)
+                    {
+                        var shelf=P(s*(half-4),y,.78f);
+                        mesh.Box(trim,shelf,along*2.95f,front*.92f,.17f);
+                        var rail=shelf+front*.89f;
+                        mesh.Beam("CS Black Iron",rail-along*2.93f+up*1.18f,rail+along*2.93f+up*1.18f,.052f);
+                        for(int k=-3;k<=3;k++)
+                            mesh.Beam("CS Black Iron",rail+along*k*.97f,rail+along*k*.97f+up*1.18f,.037f);
+                    }
+                }
+                RoofPlant(mesh,P(0,crown,-depth*.5f),front,along,h);
+            }
+        }
+
         // The standalone drive uses prefabs. Measure both spans after fitting,
         // then bridge the gap between the level entry and the sloping pavement.
         private static void FdrBuildingBase(VillageMesh mesh,GameObject building,float d,bool shop)

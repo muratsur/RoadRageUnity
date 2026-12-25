@@ -24,12 +24,7 @@ namespace RoadRage.UnityRemake
         /// scenery traffic reads as losing the car, so the player absorbs the smallest
         /// share of every correction.
         public float ContactMass => HalfLength * HalfWidth * 4f;
-        private readonly StreetDrive streets=new();
-        internal bool OnSideStreet => streets.Active;
-        private void OnGUI() => streets.Draw();
-        internal void ResetStreets() => streets.Reset();
-        // Main-road contact coordinates are invalid off the carriageway.
-        public bool ContactActive => isActiveAndEnabled && !ClearsTraffic && !OnSideStreet;
+        public bool ContactActive => isActiveAndEnabled && !ClearsTraffic;
 
         public void ApplyContactPush(float alongRoad, float acrossRoad)
         {
@@ -40,7 +35,6 @@ namespace RoadRage.UnityRemake
         private void OnEnable() => VehicleContacts.Register(this);
         private void OnDisable()
         {
-            streets.Reset();
             VehicleContacts.Unregister(this);
             RoadRageHaptics.EdgeScrape = 0f;
         }
@@ -131,7 +125,7 @@ namespace RoadRage.UnityRemake
         /// correction would not reach the transform until the following frame.
         internal void SyncToRoad()
         {
-            if (!OnSideStreet) transform.position = RoadPath.Point(RoadDistance, LateralOffset, 0.48f + verticalOffset);
+            transform.position = RoadPath.Point(RoadDistance, LateralOffset, 0.48f + verticalOffset);
         }
 
         /// Resolve contacts against every other vehicle once all of them have moved,
@@ -169,7 +163,6 @@ namespace RoadRage.UnityRemake
         {
             if (RoadRageLandingDirector.Instance != null && RoadRageLandingDirector.Instance.IsLandingActive)
             {
-                streets.Reset();
                 CountdownTimer = 3.0f;
                 SpeedKph = 0f;
                 lateralVelocity = 0f;
@@ -237,9 +230,7 @@ namespace RoadRage.UnityRemake
                 accelRate = 18f;
             }
 
-            float limit=streets.Plan(RoadDistance,LateralOffset);
-            if (SpeedKph>limit) accelRate=Mathf.Max(accelRate,135);
-            SpeedKph = Mathf.MoveTowards(SpeedKph, Mathf.Min(targetSpeed,limit), Time.deltaTime * accelRate);
+            SpeedKph = Mathf.MoveTowards(SpeedKph, targetSpeed, Time.deltaTime * accelRate);
 
             var steerSpeed = isDrift ? 13.5f : 10.5f;
             lateralVelocity = Mathf.Lerp(lateralVelocity, steer * steerSpeed, 1f - Mathf.Exp(-7f * Time.deltaTime));
@@ -287,14 +278,6 @@ namespace RoadRage.UnityRemake
                 distanceSinceDailyBump = 0f;
             }
 
-            if (OnSideStreet)
-            {
-                impactKnock=impactVeer=lateralVelocity=0;
-                RoadRageHaptics.EdgeScrape=0;
-                streets.Move(this,forwardTravel,steer,verticalOffset);
-                RoadRageAudioBridge.Instance?.UpdateEngineAudio(SpeedKph,150f*car.Speed,throttle,false);
-                return;
-            }
             RoadDistance = RoadPath.Wrap(RoadDistance + forwardTravel);
             var edge = Mathf.Max(3f, RoadPath.HalfWidthAt(RoadDistance) - 1.4f);
             var wanted = Mathf.Clamp(LateralOffset + (lateralVelocity + impactKnock) * Time.deltaTime, -edge, edge);
@@ -336,14 +319,21 @@ namespace RoadRage.UnityRemake
 
         private const float RigHitKeepsSpeed = 0.6f;
 
-        public bool ApplyTrafficImpact(TrafficCarController traffic, float longitudinalGap, float lateralGap)
+        internal void FleetRecoil(Vector2 impulse)
+        {
+            SpeedKph=Mathf.Max(0,SpeedKph+impulse.y*3.6f);
+            lateralVelocity=Mathf.Clamp(lateralVelocity+impulse.x,-9f,9f);
+        }
+
+        public bool ApplyTrafficImpact(TrafficCarController traffic, float longitudinalGap, float lateralGap,
+            Vector3? fleetPoint=null)
         {
             if (Time.time < nextImpactTime) return false;
             nextImpactTime = Time.time + 0.35f;
             var wasWreck = traffic.IsWreck;
             var solidHit = wasWreck || traffic.IsHeavy;
             var headOn = !wasWreck && !sideSwipeAt(lateralGap, longitudinalGap) && traffic.Direction < 0f;
-            if (!wasWreck)
+            if (!wasWreck && !fleetPoint.HasValue)
             {
                 traffic.HeadOnNext = headOn;
                 traffic.HitPointNext = transform.position + (traffic.transform.position - transform.position).normalized * (HalfLength + 0.3f) + Vector3.up * 0.6f;
@@ -371,7 +361,7 @@ namespace RoadRage.UnityRemake
                 GameState.Combo = 0;
                 GameState.Score = Mathf.Max(0, GameState.Score - EmergencyHitPenalty);
                 GameState.Show($"EMERGENCY VEHICLE  -{EmergencyHitPenalty}");
-                if (traffic.IsHeavy) SpeedKph *= RigHitKeepsSpeed;
+                if (traffic.IsHeavy && !fleetPoint.HasValue) SpeedKph *= RigHitKeepsSpeed;
             }
             else if (traffic.IsHeavy)
             {
@@ -379,7 +369,7 @@ namespace RoadRage.UnityRemake
                 // and is never hurt by traffic.
                 GameState.Combo = 0;
                 GameState.Show(traffic.Role == TrafficCarController.VehicleRole.Bus ? "BUS!" : "LOG TRUCK!");
-                SpeedKph *= RigHitKeepsSpeed;
+                if(!fleetPoint.HasValue) SpeedKph *= RigHitKeepsSpeed;
             }
             else if (traffic.IsViolator)
             {
@@ -414,7 +404,7 @@ namespace RoadRage.UnityRemake
                 GameState.Score = Mathf.Max(0, GameState.Score - 200);
                 GameState.Show("INNOCENT DRIVER  -200");
             }
-            var contactPoint = transform.position + transform.forward * 2.2f + Vector3.up * 0.6f;
+            var contactPoint = fleetPoint ?? transform.position + transform.forward * 2.2f + Vector3.up * 0.6f;
             CrashEffects.Active?.PlayAt(contactPoint);
             var audioVfx = GetComponent<RoadRageAudioAndVFX>();
             if (audioVfx != null)
@@ -454,6 +444,7 @@ namespace RoadRage.UnityRemake
                 }
             }
 
+            if(fleetPoint.HasValue) return true; // FleetRecoil applies the paired impulse.
             if (headOn)
             {
                 // Both stop dead.

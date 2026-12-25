@@ -180,6 +180,8 @@ namespace RoadRage.UnityRemake
         }
 
         // A pair per block waits on opposite curbs and swaps sides each cycle.
+        internal static float ServiceCrossingPace=>CircuitActive?12.3f/9.7f:21.9f/12.8f;
+
         internal static bool CrossingWalker(float player,int index,out Vector3 position,out Vector3 facing,out bool waiting)
         {
             position = default;
@@ -501,13 +503,13 @@ namespace RoadRage.UnityRemake
 
         private void UpdateServiceRoad(float player)
         {
-            bool active = ServiceAt(player) || ServiceAt(player + 260) || ServiceAt(player - 60);
+            bool eastGrid=InExitGrid(player) && player<1696;
+            bool active = eastGrid || ServiceAt(player) || ServiceAt(player + 260) || ServiceAt(player - 60);
             if (serviceFleet != null && serviceFleet.gameObject.activeSelf != active)
                 serviceFleet.gameObject.SetActive(active);
             if (IsNewYork) StreetCustomers(player);
+            if (active || biomeName==Biomes[FdrDriveIndex]) RefreshServiceSignals();
             if (!active) return;
-
-            RefreshServiceSignals();
             const int moving = 15, parking = 27;
             if (serviceFleet == null) BuildServiceFleet(moving * 2 + parking);
             bool loop = CircuitActive;
@@ -538,11 +540,13 @@ namespace RoadRage.UnityRemake
                     float local = SignalClock-cycle*CycleSeconds-Delay(source);
                     float stop = origin+block*BlockLength-sign*(CrossingOffset+6.1f+q*7.6f);
                     float junction = origin+source*BlockLength;
+                    bool coach=sign==1 && q==2 && slot==0 && IsNewYork;
+                    if(coach) stop-=3.3f;
                     float duration = 17.5f+Delay(block)-Delay(source);
                     if (q==2)
                     {
                         int turnSlot = sign<0 ? slot+5 : slot;
-                        if (junction>player-BlockLength-60 && junction<player+BlockLength+290 &&
+                        if (!coach && junction>player-BlockLength-60 && junction<player+BlockLength+290 &&
                             TurnDirection(source,cycle)==sign && TurnStreet(junction))
                         {
                             float finish = Mathf.Min(34,CycleSeconds+2-Delay(source));
@@ -563,7 +567,8 @@ namespace RoadRage.UnityRemake
                     bool slowing = travelTime>=duration-3;
                     bool nextTurn = q==2 && slowing && TurnDirection(block,cycle+1)==sign &&
                         TurnStreet(origin+block*BlockLength);
-                    LightCar(car,travelTime<=0 || slowing,nextTurn ? sign : 0);
+                    if(coach && car.TryGetComponent<LocalTransit>(out var bus)) bus.Stop(-30,travelTime<=0 || slowing,0,false);
+                    else LightCar(car,travelTime<=0 || slowing,nextTurn ? sign : 0);
                 }
             }
 
@@ -588,12 +593,16 @@ namespace RoadRage.UnityRemake
             void Place(Transform vehicle,float d,float x,int sign,bool allowed)
             {
                 if (!vehicle) return;
-                bool show = allowed && ServiceAt(d) && ServiceSpace(d,x);
+                bool east=!loop && d>=960 && d<1696 && InExitGrid(d);
+                bool show = allowed && (east || ServiceAt(d) && ServiceSpace(d,x));
+                if(east && x>25)
+                    foreach(var j in StreetMap.First) if(Mathf.Abs(j.Main-d)<11) show=false;
                 if (vehicle.gameObject.activeSelf != show) vehicle.gameObject.SetActive(show);
                 if (!show) return;
-                var dir = ServicePoint(d + 1.5f, x, asphalt) - ServicePoint(d - 1.5f, x, asphalt);
+                float y=east ? FrontageGrade(d)+.015f : asphalt;
+                var dir = ServicePoint(d + 1.5f, x, y) - ServicePoint(d - 1.5f, x, y);
                 if (dir.sqrMagnitude < .01f) { vehicle.gameObject.SetActive(false); return; }
-                vehicle.SetPositionAndRotation(ServicePoint(d,x,asphalt),Quaternion.LookRotation(dir*sign));
+                vehicle.SetPositionAndRotation(ServicePoint(d,x,y),Quaternion.LookRotation(dir*sign));
             }
         }
     }

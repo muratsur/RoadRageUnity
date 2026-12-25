@@ -21,8 +21,8 @@ namespace RoadRage.UnityRemake
         }
         private const int WakeSteps=32;
         private Transform marineRoot;
-        private readonly List<Vessel>[] fleet={new(),new(),new()};
-        private readonly int[] inUse=new int[3];
+        private readonly List<Vessel>[] fleet={new(),new(),new(),new()};
+        private readonly int[] inUse=new int[4];
 
         // Control points in the Park Avenue survey, every 500 m of driving
         // distance. Round The Battery out in the channel, away from the road.
@@ -59,6 +59,76 @@ namespace RoadRage.UnityRemake
             return new Vector3(point.x,sea,point.y);
         }
 
+        // A moving patch of low swells above the existing river sheet.
+        // Sample phase in world coordinates so the waves don't follow the car.
+        private Mesh swell;
+        private MeshRenderer swellRenderer;
+        private readonly float[] swellLevels=new float[101];
+        private float swellStation=float.NaN;
+        private Vector3[] swellPoints;
+        private float nextSwell;
+        private void RiverSwell(float player,float sea)
+        {
+            const int across=55,rows=101;
+            if(!swell)
+            {
+                var obj=new GameObject("East River swell");
+                obj.transform.SetParent(marineRoot,false);
+                swell=new Mesh{name="Near water ripples"};
+                swell.MarkDynamic();
+                obj.AddComponent<MeshFilter>().sharedMesh=swell;
+                obj.AddComponent<OwnedMesh>().Mesh=swell;
+                var r=swellRenderer=obj.AddComponent<MeshRenderer>();
+                swellStation=float.NaN;
+                r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.sharedMaterial=materials["Harbor Water"];
+                swellPoints=new Vector3[across*rows];
+                var indices=new int[6*(across-1)*(rows-1)];
+                int k=0;
+                for(int j=0;j<rows-1;j++)
+                for(int i=0;i<across-1;i++)
+                {
+                    int v=j*across+i;
+                    indices[k++]=v;indices[k++]=v+1;indices[k++]=v+across;
+                    indices[k++]=v+1;indices[k++]=v+across+1;indices[k++]=v+across;
+                }
+                swell.vertices=swellPoints;swell.triangles=indices;
+            }
+            swellRenderer.enabled=true;
+            if(Time.time<nextSwell) return;
+            nextSwell=Time.time+.04f;
+            float now=Time.time;
+            float origin=2*Mathf.Floor(player*.5f)-32;
+            if(origin!=swellStation)
+            {
+                swellStation=origin;
+                long last=long.MinValue;
+                for(int j=0;j<rows;j++)
+                {
+                    long row=(long)Mathf.Round((origin+2*j-GridRowOffset)/GridRowStep);
+                    swellLevels[j]=row==last?swellLevels[j-1]:RiverLevel(row);
+                    last=row;
+                }
+            }
+            for(int j=0;j<rows;j++)
+            {
+                float z=origin+2*j;
+                float x=RoadPath.CenterX(z);
+                float level=swellLevels[j];
+                if(float.IsNaN(level)) level=sea-3;
+                for(int i=0;i<across;i++)
+                {
+                    float u=x-26-i*2;
+                    float wave=Mathf.Sin(u*.42f+z*.19f+now*1.7f)*.104f+
+                        Mathf.Sin(u*.26f-z*.54f+now*2.16f)*.07f;
+                    float fade=Mathf.Clamp01(Mathf.Min(Mathf.Min(i,across-1-i),Mathf.Min(j,rows-1-j))*.15f);
+                    swellPoints[j*across+i]=new Vector3(u,level-.04f+fade*(wave+.072f),z);
+                }
+            }
+            swell.vertices=swellPoints;
+            swell.RecalculateBounds();
+        }
+
         private void UpdateMarineTraffic(float player)
         {
             if (!marineRoot)
@@ -68,6 +138,8 @@ namespace RoadRage.UnityRemake
             }
             float here=CircuitActive ? Mathf.Repeat(player,circuit.Length) : player;
             float sea=CircuitActive ? 0 : RiverLevel((long)Mathf.Round((player-GridRowOffset)/GridRowStep));
+            if(!CircuitActive && RichDetailBudget && !float.IsNaN(sea)) RiverSwell(player,sea);
+            else if(swellRenderer) swellRenderer.enabled=false;
             System.Array.Clear(inUse,0,inUse.Length);
             // Slot numbers live in map space. Streaming a new chunk never resets
             // a crossing boat, and scaled time freezes all motion on pause.
@@ -86,7 +158,9 @@ namespace RoadRage.UnityRemake
                     var pos=ChannelPoint(s,lane,sea);
                     if (!CircuitActive && (GridGroundY(pos)>sea-.15f ||
                         GridGroundY(ChannelPoint(s+22,lane,sea))>sea || GridGroundY(ChannelPoint(s-22,lane,sea))>sea)) continue;
-                    int type=lane;
+                    int type=lane==2 && !CircuitActive && seed%2==0?3:lane;
+                    if(type==3 && (GridGroundY(ChannelPoint(s-38,lane,sea))>sea ||
+                        GridGroundY(ChannelPoint(s+38,lane,sea))>sea)) continue;
                     int index=inUse[type]++;
                     if (index>=fleet[type].Count) fleet[type].Add(CreateVessel(type));
                     var ship=fleet[type][index];
@@ -113,7 +187,7 @@ namespace RoadRage.UnityRemake
         // Sample past positions in the same channel so the wake curves around bends.
         private static void Trail(Vessel ship,float s,int lane,float sea,float speed,float rate)
         {
-            float run=Mathf.Clamp(speed*11,60,165);
+            float run=Mathf.Clamp(speed*12+ship.Length*.8f,65,205);
             float scale=rate/Mathf.Max(1,speed);
             for (int i=0;i<=WakeSteps;i++)
             {
@@ -121,7 +195,9 @@ namespace RoadRage.UnityRemake
                 float p=s-(ship.Length*.22f+t*run)*scale;
                 Vector3 centre=ChannelPoint(p,lane,sea+.14f);
                 var right=Vector3.Cross(Vector3.up,ChannelPoint(p+3,lane,sea)-ChannelPoint(p-3,lane,sea)).normalized;
-                float width=ship.Beam*.61f+t*run*.235f;
+                float width=ship.Beam*.57f+t*run*.205f+
+                    Mathf.Sin(t*28+Time.time*2.1f)*(.15f+t*.7f);
+                centre+=Vector3.up*(.075f*Mathf.Sin(t*45-Time.time*3));
                 ship.Points[2*i]=centre-right*width;
                 ship.Points[2*i+1]=centre+right*width;
             }
@@ -129,14 +205,48 @@ namespace RoadRage.UnityRemake
             ship.Wake.RecalculateBounds();
         }
 
+        private static void FreightBox(VillageMesh m,Vector3 p,Vector3 t,Vector3 n,int h)
+        {
+            string colour=(h%4) switch {0=>"Bridge Oxide",1=>"Bridge Blue",2=>"Park Teal",_=>"Bridge Tan"};
+            m.Box(colour,p,t*5.94f,n*1.21f,2.55f);
+            for(int j=-5;j<=5;j++)
+                m.Box(colour,p+t*j,t*.08f,n*1.27f,2.49f);
+            for(int s=-1;s<=1;s+=2)
+                m.Box("CS Brushed Steel",p+n*(s*.64f),t*5.99f,n*.043f,2.5f);
+        }
+
+        private static void DrawFreighter(VillageMesh m)
+        {
+            var t=Vector3.forward;var n=Vector3.right;var up=Vector3.up;
+            Vector3[] Hull(float y,float w)=>new[]{new Vector3(-w,y,-34),new Vector3(w,y,-34),
+                new Vector3(w,y,22),new Vector3(.62f*w,y,31),new Vector3(0,y,35),
+                new Vector3(-.62f*w,y,31),new Vector3(-w,y,22)};
+            m.Building("Bridge Oxide","Bridge Deck",Hull(-1,7.2f),2.45f,4,0);
+            m.Building("CS Cruiser Black","Bridge Deck",Hull(1.45f,7.4f),3.42f,4,0);
+            for(int i=0;i<3;i++)
+            for(int j=-2;j<=2;j++)
+            for(int k=0;k<(i+j+3)%3+1;k++)
+                FreightBox(m,up*(4.88f+k*2.58f)+t*(i*12.3f-13)+n*(j*2.66f),t,n,20+i*3+j+k);
+            var aft=up*4.87f-t*26;
+            m.Box("CS Bus White",aft,n*5.3f,t*4.9f,8.2f);
+            for(int i=0;i<3;i++)
+                m.Box("Bridge Blue",aft+up*(1.3f+2.6f*i),n*5.34f,t*4.96f,.91f);
+            m.Box("CS Bus White",aft+up*8.2f,n*6.82f,t*5.3f,.66f);
+            m.Box("Bridge Oxide",aft-t*5.8f,n*1.75f,t*1.38f,10);
+            m.Beam("CS Bus White",aft,aft+up*13,.19f);
+            m.Box("Park Lamp",aft+up*13,n*.25f,t*.25f,.33f);
+            for(int s=-1;s<=1;s+=2) Railing(m,up*4.9f+n*(s*7)-t*32,up*4.9f+n*(s*7)+t*22);
+        }
+
         private Vessel CreateVessel(int type)
         {
-            var ship=new Vessel { Length=type==0?17:type==1?42:29, Beam=type==0?5:type==1?11:9 };
-            var body=new GameObject(type==0?"Harbor motor yacht":type==1?"Commuter ferry":"Harbor tug").transform;
+            var ship=new Vessel { Length=type==3?69:type==0?17:type==1?42:29, Beam=type==3?15:type==0?5:type==1?11:9 };
+            var body=new GameObject(type==3?"Container feeder":type==0?"Harbor motor yacht":type==1?"Commuter ferry":"Harbor tug").transform;
             ship.Body=body;
             body.SetParent(marineRoot,false);
             var mesh=new VillageMesh();
-            if (type==1) DrawFerry(mesh,Vector3.zero,Vector3.forward,Vector3.right);
+            if (type==3) DrawFreighter(mesh);
+            else if (type==1) DrawFerry(mesh,Vector3.zero,Vector3.forward,Vector3.right);
             else DrawWorkBoat(mesh,type==2,ship.Length*.5f,ship.Beam*.5f);
             BuildMarineMesh(body,mesh);
             if (materials.TryGetValue("Harbor Foam",out var foam))
@@ -244,6 +354,7 @@ namespace RoadRage.UnityRemake
         {
             if (marineRoot) Destroy(marineRoot.gameObject);
             marineRoot=null;
+            swell=null;swellRenderer=null;swellPoints=null;nextSwell=0;
             foreach (var pool in fleet) pool.Clear();
         }
 

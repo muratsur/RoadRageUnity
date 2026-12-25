@@ -44,6 +44,7 @@ namespace RoadRage.UnityRemake
     public static class VehicleContacts
     {
         private static readonly List<IRoadVehicle> Registered = new();
+        internal static IReadOnlyList<IRoadVehicle> Vehicles=>Registered;
         private static int resolvedFrame = -1;
 
         /// Relaxation, not a single shot: pushing A off B can put A inside C, and in a
@@ -73,7 +74,11 @@ namespace RoadRage.UnityRemake
             if (vehicle != null && !Registered.Contains(vehicle)) Registered.Add(vehicle);
         }
 
-        public static void Unregister(IRoadVehicle vehicle) => Registered.Remove(vehicle);
+        public static void Unregister(IRoadVehicle vehicle)
+        {
+            RoadFragment.Forget(vehicle);
+            Registered.Remove(vehicle);
+        }
 
         /// Call from LateUpdate. Movement for every vehicle has finished by then, so the
         /// pass resolves against final positions instead of a mix of this frame's and
@@ -87,6 +92,7 @@ namespace RoadRage.UnityRemake
                 if (Registered[i] == null || Registered[i] is Object o && o == null)
                     Registered.RemoveAt(i);
 
+            RoadFragment.Resolve(Registered);
             // Pairs are O(n^2) and the passes multiply it: 28 vehicles is 378 pairs,
             // 1134 tests a frame at three passes. Under a heavy set one pass still
             // separates the common case - a second body arriving in an already-clear
@@ -122,6 +128,10 @@ namespace RoadRage.UnityRemake
 
             var overlapLong = reach - Mathf.Abs(deltaDist);
             var overlapLat = latReach - Mathf.Abs(deltaLat);
+            // The first separation pass removes the overlap. Sample the contact
+            // normal and both velocities while they still describe the impact.
+            if(a is TrafficCarController first && b is TrafficCarController second)
+                first.FleetPair(second,deltaDist,deltaLat,false);
 
             // Split the correction by mass so the heavier vehicle barely moves.
             var totalMass = Mathf.Max(0.01f, a.ContactMass + b.ContactMass);

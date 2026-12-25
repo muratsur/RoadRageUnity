@@ -13,6 +13,11 @@ namespace RoadRage.UnityRemake
 
         internal static float PavementHeight(float distance,float sidewalk)
         {
+            if(OnCityRun)
+            {
+                float edge=Mathf.Abs(Mathf.Repeat(distance,120)-60);
+                return Mathf.Lerp(.023f,sidewalk,Mathf.InverseLerp(7.82f,8.16f,edge));
+            }
             if (parkAvenue == null) return sidewalk;
             float along=Mathf.Repeat(distance,CircuitActive ? circuit.Length : parkAvenue.Length);
             if (CircuitActive && !circuit.OnPark(along))
@@ -223,6 +228,11 @@ namespace RoadRage.UnityRemake
                     float line = z - side*(half+4.5f);
                     mesh.Face("CS Bus White", P(.3f,.055f,line-.18f), P(12.8f,.055f,line-.18f),
                         P(12.8f,.055f,line+.18f), P(.3f,.055f,line+.18f));
+                    if (RichDetailBudget)
+                    {
+                        Drain(mesh,P(edge-.46f,.049f,start+6),Vector3.right,Vector3.forward);
+                        Drain(mesh,P(edge-.46f,.049f,end-6),Vector3.right,Vector3.forward);
+                    }
                     ParkLink(mesh,index+46,side);
                     DressParkBlock(mesh, index, side, start, end);
                 }
@@ -313,15 +323,18 @@ namespace RoadRage.UnityRemake
             public bool Glass;
         }
 
-        private void LoadParkPhotos(Shader shader, float night)
+        private void LoadParkPhotos(Shader shader, float night,bool texturesOnly=false)
         {
             parkPhotos.Clear();
             parkStone.Clear();
             parkGlass.Clear();
             // ReloadBiome constructs materials before it switches the active route.
-            parkAvenue ??= ParkAvenueMap.Load();
-            if (parkAvenue == null) return;
-            AssignTenants();
+            if(!texturesOnly)
+            {
+                parkAvenue ??= ParkAvenueMap.Load();
+                if (parkAvenue == null) return;
+                AssignTenants();
+            }
             // Clockwise from the wall's upper left, in the raw JPEG at 500px
             // reference width. Only the clear upper storeys are sampled.
             void Wall(int address, int id, int columns, int rows, float bay, float glass, float exposure,
@@ -377,6 +390,7 @@ namespace RoadRage.UnityRemake
             Wall(925,580923,5,7,2.58f,0,.98f,375, new(159,196),new(191,120),new(294,113),new(293,198));
             Wall(960,350541,7,6,2.58f,0,1.2f,375, new(130,202),new(173,63),new(305,51),new(289,202));
             Debug.Log($"RR_PARK_PHOTOS {parkPhotos.Count} address matches, {parkGlass.Count + parkStone.Count} wall textures");
+            if(texturesOnly) return;
             // Allocate in route order so two nearby addresses don't get the
             // same wall, even when their streaming chunks load in reverse.
             var used = new Dictionary<ParkPhoto, float>();
@@ -439,6 +453,16 @@ namespace RoadRage.UnityRemake
                 var normal = Vector3.Cross(tangent,Vector3.up) * (ccw ? -1f : 1f);
                 var middle = a + edge*.5f;
                 if (Mathf.Abs(middle.x) > 55 || normal.x * Mathf.Sign(middle.x) > -.55f) continue;
+                if(RichDetailBudget && length>10)
+                {
+                    var top=middle+Vector3.up*(height-.54f);
+                    mesh.Box(glass ? "CS Brushed Steel" : "NY Cornice",top,tangent*(length*.5f),normal*.36f,.43f);
+                    if(!glass && photo==null && height>13 && height<41 && seed%3==0)
+                        BuildFacadeIronwork(mesh,middle,tangent,normal,length*.5f,height,seed);
+                    if(!glass && height>22)
+                        for(float y=10.2f;y<Mathf.Min(height-3,50);y+=floor*4)
+                            mesh.Box("NY Cornice",middle+Vector3.up*y,tangent*(length*.5f),normal*.28f,.17f);
+                }
                 DressParkFacade(mesh, middle, edge, normal, glass, height, floor, bay, seed, photo != null,b.Id,k);
             }
         }

@@ -28,6 +28,14 @@ namespace RoadRage.UnityRemake
             glow.EnableKeyword("_EMISSION");
             ServiceLens("City headlamp",new Color(2.5f,2.3f,1.93f));
             MakeMaterial("City timber",new Color(.41f,.245f,.135f));
+            MakeMaterial("Quay umber",new Color(.415f,.229f,.154f),0,.27f);
+            MakeMaterial("Quay sand",new Color(.887f,.623f,.455f),0,.29f);
+            MakeMaterial("Quay charcoal",new Color(.105f,.12f,.145f),0,.09f);
+            MakeMaterial("Quay linen",new Color(.84f,.78f,.7f),0,.12f);
+            MakeMaterial("Quay denim",new Color(.16f,.31f,.48f),0,.1f);
+            MakeMaterial("Quay claret",new Color(.59f,.13f,.17f),0,.12f);
+            MakeMaterial("Quay ochre",new Color(.83f,.49f,.12f),0,.09f);
+            MakeMaterial("Quay olive",new Color(.27f,.35f,.23f),0,.08f);
             MakeMaterial("City transit",new Color(.024f,.19f,.52f),.25f,.43f);
         }
 
@@ -56,7 +64,7 @@ namespace RoadRage.UnityRemake
             SetHeadlights(dark);
             if (RoadPath.Route!=null) dayTime=cityNight>.5f ? DayTime.Dusk : cityHour<10 ? DayTime.Morning :
                 cityHour>16 ? DayTime.Evening : DayTime.Midday;
-            SkyHorizonSync.Tint=Color.Lerp(Color.Lerp(Color.white,new Color(1,.75f,.56f),gold),
+            SkyHorizonSync.Tint=Color.Lerp(Color.Lerp(Color.white,new Color(1,.86f,.73f),gold),
                 new Color(.17f,.21f,.35f),cityNight);
             if (citySurfaces.Count==0)
                 foreach (var m in materials.Values)
@@ -68,6 +76,8 @@ namespace RoadRage.UnityRemake
             materials["City interior"].SetColor("_EmissionColor",new Color(1,.64f,.31f)*(.15f+cityNight*1.7f));
             if (materials.TryGetValue("Park Lamp",out var lamp))
                 lamp.SetColor("_EmissionColor",new Color(1,.8f,.55f)*(.05f+cityNight*3));
+            if(materials.TryGetValue("Span lighting",out var span))
+                span.SetColor("_EmissionColor",new Color(1,.73f,.42f)*(.04f+cityNight*4+gold*.51f));
             if (reflectionProbe) reflectionProbe.intensity=.9f+cityNight*.22f;
             return mood;
         }
@@ -223,7 +233,7 @@ namespace RoadRage.UnityRemake
                     beam.innerSpotAngle=32;
                     beam.shadows=LightShadows.None;
                     beam.range=23;
-                    beam.intensity=6;
+                    beam.intensity=68;
                 }
                 beam.enabled=true;
                 beam.transform.SetPositionAndRotation(best.TransformPoint(0,.76f,serviceLights[best].Nose),
@@ -261,7 +271,25 @@ namespace RoadRage.UnityRemake
         {
             var role=(CurbRole)slot;
             bool taxi=role==CurbRole.Taxi || role==CurbRole.Cab;
-            string prefix=role==CurbRole.Shuttle ? "special_bus_" : role==CurbRole.Delivery ? "special_post_" :
+            if(IsNewYork && role==CurbRole.Shuttle)
+            {
+                var coach=new GameObject("M116 local service").transform;
+                coach.SetParent(parent,false);
+                var service=coach.gameObject.AddComponent<LocalTransit>();
+                BuildCivilian(coach,"Traffic/ny_bus");
+                service.Rig=coach.GetComponent<FleetSuspension>();
+                for(int j=0;j<2;j++)
+                {
+                    var rider=service.Riders[j]=new GameObject("M116 passenger "+j).transform;
+                    rider.SetParent(coach,false);
+                    service.Figures[j]=CreateStreetFigure(3+j*3,rider,FleetFinish("Crew fabric",Color.white,0),false);
+                    rider.gameObject.SetActive(false);
+                }
+                service.Cabin=service.Rig.Body.GetComponent<CityCabin>();
+                service.Inspect=HasCommandLineFlag("-transitcheck") && !string.IsNullOrEmpty(CommandLineValue("-shot="));
+                return coach;
+            }
+            string prefix=role==CurbRole.Delivery ? "special_post_" :
                 taxi ? (slot==1 ? "car_sedan_de" : "car_minivan_us") : "car_hatch_us";
             int index=RodinCars.FindIndex(c=>c.Name.StartsWith(prefix));
             if (index<0) return null;
@@ -295,6 +323,7 @@ namespace RoadRage.UnityRemake
 
         private void CurbTrip(Transform vehicle,int slot,float bay,float arrival,float time,float finish,float lane,float stop,float asphalt)
         {
+            var bus=slot==0 ? vehicle.GetComponent<LocalTransit>() : null;
             float from=stop-BlockLength;
             float leave=arrival+7;
             float progress=Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.8f,arrival,time));
@@ -314,6 +343,51 @@ namespace RoadRage.UnityRemake
             vehicle.SetPositionAndRotation(Point(d),Quaternion.LookRotation(tangent));
             bool braking=time<=2.8f || progress>.5f && time<=leave || depart>.5f;
             int signal=d>bay-21 && time<arrival ? 1 : time>leave-1.6f && d<bay+14 ? -1 : 0;
+            if(bus)
+            {
+                float seconds=time-arrival;
+                bool riders=streetLife && streetLife.On && pedestriansOn && Mathf.Abs(bay-TrafficCarController.PlayerDistance)<145;
+                bus.Stop(seconds,braking,signal,riders);
+                if(!riders) return;
+                // The front passenger waits beyond the door sweep. The rear
+                // passenger steps down independently, then follows the pavement.
+                Vector3 front=Point(bay+1)-Point(bay-1);
+                var orientation=Quaternion.LookRotation(front);
+                var pavement=ServicePoint(bay,curb,CircuitActive?WalkLevel:-.64f).y-Point(bay).y;
+                for(int i=0;i<2;i++)
+                {
+                    bool enter=i==0;
+                    float t=seconds-(enter?1.05f:.94f);
+                    int id=enter?bus.Next:1-bus.Next;
+                    var actor=bus.Riders[id];
+                    if(!enter && t>10)
+                    {
+                        actor.gameObject.SetActive(false);
+                        continue;
+                    }
+                    bool aboard=enter?t>=2.17f:t<=0;
+                    float crossing=Mathf.Clamp01(t/2.17f);
+                    float x=Mathf.Lerp(.04f,enter?2.68f:2.03f,enter?1-crossing:crossing);
+                    float z=enter?5.06f:-.73f;
+                    float path=Mathf.Max(0,t-2.17f);
+                    if(enter) z-=Mathf.Min(5.79f,path*1.43f);
+                    else
+                    {
+                        z-=path*1.33f;
+                        x+=Mathf.SmoothStep(0,1.28f,Mathf.InverseLerp(1.45f,2.65f,path));
+                    }
+                    float y=Mathf.SmoothStep(.6f,pavement,Mathf.InverseLerp(1,1.76f,x));
+                    float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.91f,2.4f,t));
+                    var face=Vector3.Slerp(enter?Vector3.left:Vector3.right,Vector3.back,turn);
+                    if(enter) face=Vector3.Slerp(face,Vector3.right,Mathf.InverseLerp(3.76f,4.19f,path));
+                    var local=new Vector3(x,y,z);
+                    if(aboard) actor.SetLocalPositionAndRotation(local,Quaternion.LookRotation(face));
+                    else actor.SetPositionAndRotation(Point(bay)+orientation*local,orientation*Quaternion.LookRotation(face));
+                    float pace=t<=0 || enter && path>=4.05f?0:t<2.17f?(enter?1.22f:.92f):1.36f;
+                    bus.Figures[id]?.Step(Time.deltaTime,pace,false,0);
+                }
+                return;
+            }
             LightCar(vehicle,braking,signal);
             if (!streetLife || !streetLife.On || !pedestriansOn || Mathf.Abs(bay-TrafficCarController.PlayerDistance)>145) return;
             var role=(CurbRole)slot;

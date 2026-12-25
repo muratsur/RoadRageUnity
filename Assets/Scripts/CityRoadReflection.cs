@@ -50,10 +50,15 @@ namespace RoadRage.UnityRemake
             var centre = RoadPath.Center(z, .02f);
             if (Time.unscaledTime >= nextWater && RoadRageBootstrap.TryHarborLevel(z,out float level))
             {
-                nextWater=Time.unscaledTime+.083f;
+                nextWater=Time.unscaledTime+1f/15f;
                 if (!water)
-                    water=new RenderTexture(target.descriptor) { name="Harbor reflections",
+                {
+                    var descriptor=target.descriptor;
+                    descriptor.width=768;
+                    descriptor.height=432;
+                    water=new RenderTexture(descriptor) { name="Harbor reflections",
                         wrapMode=TextureWrapMode.Clamp, filterMode=FilterMode.Trilinear };
+                }
                 Capture(Vector3.up,new Vector3(0,level,0),water,Harbor,HarborView,HarborReady,4900);
             }
             Capture(normal,centre,target,Surface,Matrix,Ready,155);

@@ -27,6 +27,8 @@ namespace RoadRage.UnityRemake
         private readonly List<TextMesh> adSigns = new();
         private readonly List<MeshRenderer> shopLabels = new();
         private float lastLabelUpdate;
+        private static readonly string[] NightAds = {"NIGHT LINE","ORBIT","AFTER HOURS","METRO 24"};
+        private static readonly string[] MarketNames = {"Jade Kitchen","Pearl Tea","Dim Sum","Harbour Goods","East Market","Lotus Trading"};
         private static readonly string[] Ads = {"CITY\nLIVE","JAZZ\n8 PM","ART\nWEEK","RUN\nNYC"};
         private static readonly Color[] AdColors = {new Color(.03f,.32f,.83f),new Color(.91f,.05f,.21f),
             new Color(.04f,.55f,.41f),new Color(.88f,.26f,.02f)};
@@ -82,14 +84,15 @@ namespace RoadRage.UnityRemake
         {
             // Don't submit lettering too small to read in the chase camera.
             float player=TrafficCarController.PlayerDistance;
-            if(Mathf.Abs(player-lastLabelUpdate)>8)
+            if(Mathf.Abs(player-lastLabelUpdate)>8 || RiverShot=="walk" || RiverShot=="shops")
             {
                 lastLabelUpdate=player;
+                var view=(RiverShot=="walk" || RiverShot=="shops") && Camera.main ? Camera.main.transform.position : RoadPath.Center(player);
                 for(int i=shopLabels.Count-1;i>=0;i--)
                 {
                     var label=shopLabels[i];
                     if(!label) { shopLabels.RemoveAt(i); continue; }
-                    float gap=Vector3.Distance(label.transform.position,RoadPath.Center(player));
+                    float gap=Vector3.Distance(label.transform.position,view);
                     label.enabled=gap<160;
                 }
             }
@@ -108,7 +111,7 @@ namespace RoadRage.UnityRemake
                 {
                     var sign=adSigns[i];
                     if(!sign) { adSigns.RemoveAt(i); continue; }
-                    sign.text=Ads[(frame+Mathf.RoundToInt(sign.transform.position.z)) & 3];
+                    sign.text=(biomeName==Biomes[5]?NightAds:Ads)[(frame+Mathf.RoundToInt(sign.transform.position.z)) & 3];
                 }
                 for(int i=0;i<Ads.Length;i++)
                     materials["Park Ad "+i].SetColor("_EmissionColor",AdColors[(frame+i)&3]);
@@ -334,19 +337,28 @@ namespace RoadRage.UnityRemake
             }
         }
 
-        private void Store(VillageMesh m,Vector3 c,Vector3 t,Vector3 n,float width,float h,float depth,Business kind,int hash)
+        private void Store(VillageMesh m,Vector3 c,Vector3 t,Vector3 n,float width,float h,float depth,Business kind,int hash,bool waterfront=false,ShopBlock patrons=null)
         {
             float w=width*.5f;
             var up=Vector3.up;
             var color=ShopColors[(int)kind];
-            string name=Names[(int)kind][hash%3];
+            string name=biomeName==Biomes[7]?MarketNames[(kind==Business.Dining?0:3)+hash%3]:Names[(int)kind][hash%3];
+            if(IsCityRun)
+            {
+                string district=CityId switch {0=>"EIGHT MILE",1=>"BROADWAY",2=>"GRAND",3=>"HARBOR",4=>"63RD",_=>"KENSINGTON"};
+                if(hash%4==1) name=district+(kind switch {
+                    Business.Cafe=>" COFFEE",Business.Dining=>" GRILL",Business.Bank=>" SAVINGS",Business.Pharmacy=>" RX",_=>" SUPPLY"});
+                if(hash%7==2) color="Park Wine";
+                else if(hash%7==3) color="Park Navy";
+                else if(hash%7==4) color="City Casting";
+            }
             bool cafe=kind==Business.Cafe || kind==Business.Dining;
             bool hotel=kind==Business.Hotel;
             bool home=kind==Business.Residence;
             bool bank=kind==Business.Bank;
             bool pharmacy=kind==Business.Pharmacy;
             bool shop=kind==Business.Retail;
-            if (chunkRoot && (CircuitActive || biomeName==Biomes[FdrDriveIndex])) shopEntrances.Add((chunkRoot,c+n*depth,n));
+            if (!waterfront && chunkRoot && (CircuitActive || biomeName==Biomes[FdrDriveIndex])) shopEntrances.Add((chunkRoot,c+n*depth,n));
             bool ornate=home || hotel || bank;
             var trim=ornate?Gold:Iron;
             float top=h-.89f;
@@ -417,7 +429,40 @@ namespace RoadRage.UnityRemake
                 Lettering("ATM",P(w-1.1f,1.94f,depth+.43f),n,.24f,.88f);
             }
             if (!RichDetailBudget) return;
-            if(ManhattanNight || ManhattanGoldenHour)
+            if(IsCityRun)
+            {
+                B("City Casting",0,.095f,depth+.055f,width,.125f,.12f);
+                B(Metal,0,2.52f,depth+.05f,width,.061f,.092f);
+                B("CS Cafe Stone",0,.01f,depth+.17f,2.41f,.078f,.48f);
+                for(int side=-1;side<=1;side+=2)
+                {
+                    B("Bay shade",side*.52f,1.64f,depth+.034f,.63f,.29f,.027f);
+                    if(side==1) Lettering("OPEN",P(.52f,1.78f,depth+.064f),n,.147f,.56f);
+                    for(int j=0;j<3;j++)
+                    {
+                        float sx=side*(1.26f+(j+.5f)*(w-1.5f)/3);
+                        B("Park Walnut",sx,2.83f,.215f,(w-1.6f)/3,.43f,.093f);
+                        B(Lit,sx,2.91f,.276f,(w-1.86f)/3,.17f,.043f);
+                        if(!cafe) continue;
+                        B(Iron,sx,2.38f,depth*.81f,.025f,.94f,.025f);
+                        B(color,sx,2.33f,depth*.81f,.35f,.16f,.35f);
+                        B(Lit,sx,2.28f,depth*.81f,.26f,.07f,.26f);
+                    }
+                    if(cafe && width>12)
+                    {
+                        float sx=side*(w-1.91f);
+                        B(Iron,sx,0,depth+.81f,.091f,.75f,.091f);
+                        B("Park Walnut",sx,.74f,depth+.81f,.82f,.071f,.71f);
+                        for(int k=-1;k<=1;k+=2)
+                        {
+                            B(Metal,sx+k*.69f,.02f,depth+.81f,.065f,.44f,.32f);
+                            B(color,sx+k*.69f,.46f,depth+.81f,.43f,.064f,.44f);
+                            B(color,sx+k*.91f,.49f,depth+.81f,.062f,.44f,.44f);
+                        }
+                    }
+                }
+            }
+            if(!waterfront && (ManhattanNight || ManhattanGoldenHour))
                 CreateLocalLight(P(0,2.51f,depth+.64f),cafe?new Color(1,.60f,.31f):new Color(1,.85f,.65f),12,8);
             for(int s=-1;s<=1;s+=2)
             {
@@ -446,15 +491,19 @@ namespace RoadRage.UnityRemake
                     Lettering(s==1?"ESPRESSO":"DAILY MENU",P(x,2.06f,.28f),n,.21f,1.61f);
                     B(Lit,x,2.48f,z,.41f,.17f,.42f);
                     B(Iron,x,2.65f,z,.026f,top-2.65f,.026f);
-                    if (Mathf.Abs(c.x)-depth>20.2f)
+                    if (!IsCityRun && Mathf.Abs(c.x)-depth>20.2f)
                     {
-                        float patio=depth+1.37f;
+                        float patio=depth+(waterfront?.96f:1.37f);
                         B(Iron,x,0,patio,.09f,.77f,.09f);
                         B("Park Walnut",x,.77f,patio,.92f,.07f,.76f);
                         for(int k=-1;k<=1;k+=2)
                         {
                             B(Iron,x+k*.79f,0,patio,.11f,.45f,.11f);
                             B(color,x+k*.79f,.45f,patio,.43f,.08f,.44f);
+                            if(patrons!=null && (s<0 || hash%2==0))
+                            {
+                                patrons.Seats.Add((P(x+k*.76f,.53f,patio),-t*k,hash+5+2*s+k));
+                            }
                             B(color,x+k*.98f,.52f,patio,.065f,.41f,.44f);
                         }
                         if(s<0)

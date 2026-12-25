@@ -11,6 +11,7 @@ namespace RoadRage.UnityRemake
         Midday,
         Evening,
         Dusk,
+        Night,
     }
 
     /// The B500 run as a set of stages, OutRun style: a clock counts down to the next
@@ -48,7 +49,6 @@ namespace RoadRage.UnityRemake
         private float runClock;
         private float stageStart;
         private float lastFold;
-        private bool catchingUp;
         private int from = -1;
         private int next = -1;
         private int lastTakedowns;
@@ -102,20 +102,12 @@ namespace RoadRage.UnityRemake
             }
 
             var u = route.Fold(car.RoadDistance);
-            // Side streets may bend back across a stage marker. Count it only
-            // when the car makes new forward progress along the main road: a loop
-            // round the block rejoins behind the point where it left.
-            catchingUp=car.OnSideStreet || catchingUp && u<lastFold;
-            if (catchingUp) u=Mathf.Max(u,lastFold);
             var moved = Mathf.Abs(u - lastFold) < 60f && u != lastFold;
             if (!GameState.IsAftertouchActive)
             {
                 var dt = Time.deltaTime;
                 runClock += dt;
-                // Stage budgets are based on main-road metres. A moving detour
-                // spends their par time, while stopping still costs real time.
-                timeLeft -= car.OnSideStreet && car.SpeedKph>1f
-                    ? Mathf.Min(dt,(u-lastFold)/ParSpeed) : dt;
+                timeLeft -= dt;
             }
 
             if (GameState.Takedowns > lastTakedowns)

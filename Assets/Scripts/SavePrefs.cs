@@ -74,13 +74,14 @@ namespace RoadRage.UnityRemake
             Load();
             dirty |= ints.Remove(key) | floats.Remove(key) | strings.Remove(key);
             // Or the next read would copy the old registry value back in.
-            PlayerPrefs.DeleteKey(key);
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nosave") < 0) PlayerPrefs.DeleteKey(key);
         }
 
         /// Writes the file if anything changed. A crash mid-write leaves the previous file:
         /// the new one is written beside it and swapped in.
         public static void Save()
         {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-nosave") >= 0) return;
             if (!dirty || ints == null) return;
             var data = new Data();
             foreach (var pair in ints) { data.intKeys.Add(pair.Key); data.intValues.Add(pair.Value); }

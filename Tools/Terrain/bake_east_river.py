@@ -1,5 +1,5 @@
 """Bake a distant East River layer with NumPy. Run from the project root:
-python Tools/Terrain/bake_east_river.py [--fetch]
+python Tools/Terrain/bake_east_river.py [--fetch] [--infill]
 
 NYC Open Data, OTI Building Footprints and DCP Borough Boundaries (water excluded).
 https://data.cityofnewyork.us/City-Government/BUILDING/5zhs-2jue
@@ -38,7 +38,24 @@ def fetch():
             urlretrieve(api + "5zhs-2jue.json?" + query, CACHE / f"{borough}{suffix}Structures.json")
 
 
+def low_rises(borough, code, box):
+    path = CACHE / f"{borough}LowStructures.json"
+    if "--fetch" in sys.argv:
+        bounds = box.replace("40.685", "40.695")
+        if borough == "Queens":
+            bounds = "40.800,-73.972,40.735,-73.914"
+        query = urlencode({"$select": "the_geom,height_roof,doitt_id,bin",
+                           "$where": f"within_box(the_geom,{bounds}) AND height_roof between 27 and 50 "
+                                     f"AND bin between {code}000000 and {code}999999",
+                           "$order": "doitt_id", "$limit": 40000})
+        urlretrieve("https://data.cityofnewyork.us/resource/5zhs-2jue.json?" + query, path)
+    rows = json.loads(path.read_bytes())
+    assert 0 < len(rows) < 40000
+    return rows
+
+
 def bake():
+    infill = "--infill" in sys.argv
     route = np.loadtxt(Path(__file__).with_name("fdr_realmap.csv"), delimiter=",", skiprows=1)
     route = route[route[:, 0] <= 13700]
     game = np.fromfile(ROUTES / "fdr.bytes", dtype="<f4", offset=12).reshape(-1, 2)
@@ -84,6 +101,8 @@ def bake():
             assert len(page) < 20000, "Fetch additional pages before baking"
             rows.update((row["doitt_id"], row) for row in page)
         before = len(towers)
+        if infill:
+            rows.update((r["doitt_id"], r) for r in low_rises(borough, *BOXES[borough]))
         for row in rows.values():
             for polygon in row["the_geom"]["coordinates"]:
                 ring = project(polygon[0][:-1])
@@ -95,7 +114,8 @@ def bake():
                 d = np.interp(y, along, z)
                 dist = np.linalg.norm(road-[x, y], axis=1).min()
                 height = float(row["height_roof"])*.3048
-                if dist > 3350 or (height <= 95*.3048 and dist > 1550):
+                existing = height > 50*.3048 and dist <= 3350 and (height > 95*.3048 or dist <= 1550)
+                if existing == infill:
                     continue
                 # Rigid translation per footprint preserves the block's original shape.
                 ring += [np.interp(d, z, offset), d-y]
@@ -103,9 +123,35 @@ def bake():
                 if shift > 95:
                     continue
                 ring[:, 0] -= max(0, shift)
+                if infill:
+                    # Only keep small buildings near the shore. The second
+                    # tier adds inland blocks hidden by the old range cutoff.
+                    depth = np.interp(d, z, bank) - ring[:, 0].mean()
+                    if depth > (410 if height <= 15.24 else 1150):
+                        continue
+                    # A lot of cornice and yard detail is subpixel across the water.
+                    if len(ring) > 6:
+                        edges = np.roll(ring, -1, axis=0)-ring
+                        v = edges[np.argmax(np.linalg.norm(edges, axis=1))]
+                        if np.linalg.norm(v) < 1:
+                            continue
+                        x0, y0 = v/np.linalg.norm(v)
+                        basis = np.array([[x0, -y0], [y0, x0]])
+                        uv = ring @ basis
+                        (l,b),(r,t) = uv.min(axis=0), uv.max(axis=0)
+                        if (r-l)*(t-b) < 65:
+                            continue
+                        ring = np.array([[l,b],[l,t],[r,t],[r,b]]) @ basis.T
                 towers.append((height, ring))
         print(borough, len(towers)-before)
     assert np.isfinite(bank).all() and len(towers) > 100
+    if infill:
+        with (ROOT/"Assets/StreamingAssets/EastRiverBlocks.bytes").open("wb") as out:
+            out.write(struct.pack("<4sI", b"NYB1",len(towers)))
+            for height, ring in towers:
+                out.write(struct.pack("<fH",height,len(ring)))
+                out.write(ring.astype("<f4").tobytes())
+        return
     print("bank distances", (game_x-bank)[::40].astype(int))
     print("tallest", [(round(h), r.mean(axis=0).astype(int).tolist())
                        for h, r in sorted(towers, key=lambda t: -t[0])[:5]])
