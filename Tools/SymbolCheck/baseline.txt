@@ -6,5 +6,6 @@
 Destroy
 DestroyImmediate
 Instantiate
+ReferenceEquals
 StartCoroutine
 StopCoroutine

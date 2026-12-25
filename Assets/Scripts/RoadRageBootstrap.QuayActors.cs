@@ -31,11 +31,11 @@ namespace RoadRage.UnityRemake
             private static Vector3 ReadPoint(BinaryReader b)=>new Vector3(b.ReadSingle(),b.ReadSingle(),b.ReadSingle());
             private static Quaternion ReadRotation(BinaryReader b)=>new Quaternion(b.ReadSingle(),b.ReadSingle(),b.ReadSingle(),b.ReadSingle());
 
-            private sealed class Body
+            private sealed class QuayBody
             {
                 public readonly Mesh Mesh;
                 public readonly Material[] Surfaces;
-                public Body(string name,Material template)
+                public QuayBody(string name,Material template)
                 {
                     using var b=new BinaryReader(File.OpenRead(RigPath(name)));
                     var bind=new Matrix4x4[Joints];
@@ -88,7 +88,7 @@ namespace RoadRage.UnityRemake
                     }
                 }
             }
-            private static readonly Body[] Costumes=new Body[Bodies.Length];
+            private static readonly QuayBody[] Costumes=new QuayBody[Bodies.Length];
             private static readonly Capture[] Clips=new Capture[Motions.Length];
             private static Capture shot,guard;
             private static readonly string[] RescueTakes={"13_27","62_21","62_19","62_02"};
@@ -101,14 +101,14 @@ namespace RoadRage.UnityRemake
                 int gender=mechanic?0:body%2;
                 if(!File.Exists(RigPath(Bodies[body])) || !File.Exists(RigPath(Motions[gender==0?0:9])) ||
                    !File.Exists(RigPath(Motions[(riding?7:5)+gender]))) return null;
-                var asset=Costumes[body]??=new Body(Bodies[body],template);
+                var asset=Costumes[body]??=new QuayBody(Bodies[body],template);
                 return new PlayerRig(asset,parent,gender,index);
             }
 
             internal static IResponder NewResponder(int role,Transform root,Material template)
             {
                 int index=role switch {0=>14,1=>12,2=>15,_=>13};
-                var body=Costumes[index]??=new Body(Bodies[index],template);
+                var body=Costumes[index]??=new QuayBody(Bodies[index],template);
                 return new PlayerRig(body,root,role==2?1:0,role+6);
             }
 
@@ -116,7 +116,7 @@ namespace RoadRage.UnityRemake
             {
                 int sex=model==15 || model==17 || model==11?1:0;
                 if(!File.Exists(RigPath(Bodies[model])) || !File.Exists(RigPath(Motions[7+sex]))) return;
-                var body=Costumes[model]??=new Body(Bodies[model],cloth);
+                var body=Costumes[model]??=new QuayBody(Bodies[model],cloth);
                 var rig=new PlayerRig(body,cabin,sex,model);
                 rig.Seat(hip,driver,bus,0,0,0);
                 var motion=cabin.GetComponent<CityCabin>() ?? cabin.gameObject.AddComponent<CityCabin>();
@@ -133,7 +133,7 @@ namespace RoadRage.UnityRemake
                 private readonly Quaternion[] q=new Quaternion[Joints];
                 private readonly int sex;
                 private float strideTime, idleTime, walkWeight=-1;
-                public PlayerRig(Body body,Transform parent,int gender=-1,int seed=0)
+                public PlayerRig(QuayBody body,Transform parent,int gender=-1,int seed=0)
                 {
                     Root=new GameObject(body.Mesh.name).transform;
                     Root.SetParent(parent,false);
@@ -478,7 +478,7 @@ namespace RoadRage.UnityRemake
                 if(slot==list.Count)
                 {
                     if(!File.Exists(RigPath(Bodies[body]))) { unavailable=true;return null; }
-                    var asset=Costumes[body]??=new Body(Bodies[body],owner.materials["Quay linen"]);
+                    var asset=Costumes[body]??=new QuayBody(Bodies[body],owner.materials["Quay linen"]);
                     list.Add(new PlayerRig(asset,renderer.transform));
                 }
                 occupied[body]++;
